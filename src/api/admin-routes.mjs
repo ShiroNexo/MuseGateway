@@ -2,6 +2,7 @@ import { threadHistory } from "./threads.mjs";
 import { basename } from "node:path";
 import { accountStore, fetchUpstreamQuota, pool } from "../accounts/service.mjs";
 import { handleAdminAccounts } from "./admin-accounts.mjs";
+import { handleAdminOtp } from "./admin-otp.mjs";
 import { handleAdminSandbox } from "./admin-sandbox.mjs";
 import { handleAdminSpaces } from "./admin-spaces.mjs";
 import { authorizedAdmin } from "./auth.mjs";
@@ -51,6 +52,8 @@ export async function handleAdmin(req, res, url) {
         );
     if (path === "/admin/accounts" || path.startsWith("/admin/accounts/"))
         return await handleAdminAccounts(req, res, path);
+    if (path.startsWith("/admin/auth/otp/"))
+        return await handleAdminOtp(req, res, path);
     if (path.startsWith("/admin/sandbox/"))
         return await handleAdminSandbox(req, res, url);
     if (path === "/admin/spaces/actions")

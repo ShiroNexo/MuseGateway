@@ -238,12 +238,14 @@ export function toolsSignature(tools) {
     );
 }
 
+const clientRouting = "Use client tools for workspace tasks. Do not use Muse sandbox, file, shell, browser automation, or agent tools except the client-call helper below. For public web searches in automatic mode, use Muse's built-in web search directly and answer with sources. Do not call Tavily or another client search tool unless explicitly requested. If native search is unavailable, say so instead of silently switching providers. Honor required or named client tool choices.";
+
 const toolReminder = (helperPath = "workspace/toolcall.js") => {
     const helper = String(helperPath ?? "workspace/toolcall.js").replace(
         /^~\/+/,
         "",
     );
-    return `Tool-call reminder: this is an API tool-routing turn, not a Muse workspace task. Do NOT use your built-in sandbox, file, shell, browser, or agent tools, and do not read, edit, search, or run anything in your workspace. The available client tools and rules are the same as earlier: to call a client tool, run node ~/${helper} with the JSON payload on stdin and reply ONLY with its stdout. Never handwrite <tool_call> tags, perform the action yourself, or invent tool results. If no client tool is needed, answer normally.`;
+    return `Tool-call reminder: ${clientRouting} The available client tools are the same as earlier. To call a client tool, run node ~/${helper} with the JSON payload on stdin and reply ONLY with its stdout. Never handwrite <tool_call> tags or invent tool results. If no client tool is needed, answer normally.`;
 };
 export const TOOL_REMINDER = toolReminder();
 
@@ -283,7 +285,7 @@ export function buildPrompt(
             parameters: t.function?.parameters ?? t.parameters,
         }));
         sys.push(
-            `IMPORTANT: This is an API tool-routing turn for an external client, not a Muse workspace task. You have NO sandbox work to do. Do NOT use any built-in sandbox, file, shell, browser, or agent tools, and do not inspect, edit, search, or execute anything in your workspace. Available client tools (${defs.length}): their full definitions are inline below. Do NOT read any files to discover them${catalogPath ? ` (catalog copy at ~/${catalogPath})` : ""}.\n${JSON.stringify(defs)}\nTo emit a client tool call, your ONLY allowed terminal command is:\nnode ~/${helper} <<'TOOLCALL'\n{"name":"<tool_name>","arguments":{...}}\nTOOLCALL\nThe helper prints the complete tool-call format itself (you do not format it). Reply with ONLY the helper's stdout - no prose, no fences, no extra text. If you perform the task yourself in your sandbox, use a built-in tool, or answer without calling a client tool when one is needed, the request fails. After a tool call, wait for the next message containing the Tool result. If no client tool is needed, answer normally.\nExample: to call the echo client tool, run node ~/${helper} <<'TOOLCALL'\n{"name":"echo","arguments":{"text":"ping"}}\nTOOLCALL\nand reply only with its stdout.`,
+            `Available client tools (${defs.length}): their full definitions are inline below. Do NOT read any files to discover them${catalogPath ? ` (catalog copy at ~/${catalogPath})` : ""}.\n${JSON.stringify(defs)}\n${clientRouting}\nTo emit a client tool call, your ONLY allowed terminal command is:\nnode ~/${helper} <<'TOOLCALL'\n{"name":"<tool_name>","arguments":{...}}\nTOOLCALL\nThe helper prints the complete tool-call format itself (you do not format it). Reply with ONLY the helper's stdout - no prose, no fences, no extra text. After a tool call, wait for the next message containing the Tool result. If no client tool is needed, answer normally.\nExample: to call the echo client tool, run node ~/${helper} <<'TOOLCALL'\n{"name":"echo","arguments":{"text":"ping"}}\nTOOLCALL\nand reply only with its stdout.`,
         );
     } else if (reminder) {
         sys.push(toolReminder(helperPath));

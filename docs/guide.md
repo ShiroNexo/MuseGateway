@@ -59,6 +59,8 @@ Image edits, audio and video are unsupported. Continuation via `previous_respons
 
 Use `tool_choice` to control client tools for a turn.
 
+In regular chat and Responses with automatic tool selection, the gateway asks Muse to use its own web search for public information, even when an MCP client advertises Tavily. Ask for Tavily explicitly or select its function by name to use it. This is a model instruction, not a provider lock. The separate [web search endpoint](#spaces-and-web-search) still uses a Muse Space.
+
 | Value | Behavior |
 | --- | --- |
 | `"auto"` | Muse can answer directly or call a listed tool. |
@@ -263,16 +265,26 @@ Use the **admin key** for `/admin/*`. Health and readiness are public on the lis
 | Sandbox | Browse, search, preview and download remote files | `GET /admin/sandbox/search` |
 | Spaces | Invoke actions and review the invocation ledger | `GET` and `POST /admin/spaces/actions` |
 
+The **Add account** dialog can also log in through Muse's native email OTP API instead of asking for a pasted cookie. `POST /admin/auth/otp/start` with `{email}` calls Muse's auth restart and send-otp endpoints and keeps the temporary cookie jar in memory for ten minutes. `POST /admin/auth/otp/verify` with `{flow_id, code, label?}` calls confirm-otp, extracts the HttpOnly `hatch_sess` from `Set-Cookie`, verifies the connection, saves the account, and starts web-search Space auto-provisioning in the background. Cookies and OTP codes are never returned by the admin API.
+
 ## Configuration
 
 [Remote access](#remote-access) is opt-in and uses a separate HTTP listener. The dashboard and admin API stay on the loopback listener.
 
 Restart after editing `.env`. Existing process variables take precedence. See [defaults](../src/config/settings.mjs) and the [environment template](../.env.example).
 
+Run `npm run setup` from the repository root to create `.env` with separate random client and admin keys. If you already copied the template, setup preserves it. Replace both placeholders manually with distinct random values. Run this command once per key and keep its output private.
+
+```sh
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `MUSE_HOST` | `127.0.0.1` | Listening interface |
 | `MUSE_PORT` | `18610` | HTTP port |
+| `MUSE_API_KEY` | Temporary key if unconfigured | Client access |
+| `MUSE_ADMIN_KEY` | First API key | Dashboard and admin API. Set a separate key before sharing client access. |
 | `MUSE_MODELS` | `muse-chat,muse,muse-ai,gpt-4o` | Comma-separated model aliases |
 | `MUSE_API_KEYS` | unset | Comma-separated keys, takes precedence over `MUSE_API_KEY` |
 | `MUSE_POOL_STRATEGY` | `lru` | Account selection, also supports `round_robin` |
@@ -286,6 +298,8 @@ Restart after editing `.env`. Existing process variables take precedence. See [d
 Changing `MUSE_DATA_DIR` alone leaves the account and request log paths unchanged. Configure those separately if moving runtime data.
 
 ### Private data
+
+On first account save, the gateway creates `data/accounts.json.muse-cookie.key` by default. Back it up separately from `data/accounts.json`. If you set `MUSE_COOKIE_ENCRYPTION_KEY`, keep that original value instead. Losing the key prevents recovery of saved cookies.
 
 - Keep `.env`, `cookie.txt`, `data/` and custom storage paths out of Git. The cookie encryption key protects saved cookies. Logs, account labels, session state and media can still contain private information.
 - The dashboard can remember the admin key in browser storage. Use a trusted browser profile and sign out when finished.

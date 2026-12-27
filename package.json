@@ -9,6 +9,7 @@
         "node": ">=22"
     },
     "scripts": {
+        "setup": "node scripts/setup.mjs",
         "start": "node src/server.mjs",
         "mcp": "node src/mcp.mjs",
         "test": "node tests/run-offline.mjs",

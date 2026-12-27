@@ -130,6 +130,7 @@ try {
         assert.ok(plainStream.every(chunk => chunk.usage === undefined));
 
         const sync = await chat("sync-tool");
+        assert.match(upstream.at(-1).prompt, /Muse's built-in web search/);
         assert.equal(sync.choices[0].finish_reason, "tool_calls");
         assert.equal(sync.usage.completion_tokens, expectedOutputTokens);
 
@@ -150,6 +151,7 @@ try {
         assert.equal(syncResponse.usage.output_tokens, expectedOutputTokens);
 
         const responseEvents = await responses("stream-response", { stream: true });
+        assert.match(upstream.at(-1).prompt, /Muse's built-in web search/);
         const completed = responseEvents.find(event => event.type === "response.completed");
         assert.ok(responseEvents.some(event => event.type === "response.function_call_arguments.delta"));
         assert.equal(completed.response.usage.output_tokens, expectedOutputTokens);

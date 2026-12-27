@@ -15,6 +15,7 @@ const TESTS = [
     "unit/sandbox-native-test.mjs",
     "unit/session-retention-test.mjs",
     "unit/stream-filter-test.mjs",
+    "unit/otp-login-test.mjs",
     "integration/chat-images-test.mjs",
     "integration/logs-test.mjs",
     "integration/tool-usage-test.mjs",

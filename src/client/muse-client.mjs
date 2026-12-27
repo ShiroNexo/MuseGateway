@@ -1302,6 +1302,7 @@ export class MuseClient {
             }
             let text = "";
             let currentId = null;
+            let currentAgent = null;
             let msgText = "";
             let status = null;
             let done = null;
@@ -1348,6 +1349,17 @@ export class MuseClient {
             const canRecover = Boolean(sid && ack?.message_id);
             const nextHistoryCheck = () => Math.max(since + 12000, Date.now() + 4000);
             let checkAt = canRecover ? nextHistoryCheck() : Infinity;
+            const appendChunk = (chunk, key) => {
+                if (key) {
+                    if (seenText.has(key)) return;
+                    seenText.add(key);
+                    if (seenText.size > 4096) seenText.delete(seenText.values().next().value);
+                } else allTextHasCursor = false;
+                if (canRecover) checkAt = nextHistoryCheck();
+                text += chunk;
+                msgText += chunk;
+                onText?.(chunk);
+            };
             for (;;) {
                 for (const rec of queue) {
                     if (rec?.type !== "event") continue;
@@ -1383,12 +1395,20 @@ export class MuseClient {
                         rec.event === "delta.presentation_update"
                     ) {
                         addResources(presentationResources(p));
+                        // Main-chat links can have their own message ID between text chunks.
+                        const inline = p.transcript_surface === "main_chat" && currentAgent && p.agent_id === currentAgent;
+                        if (p.kind !== "external_link" || !currentId || done || (!inline && p.message_id !== currentId)) continue;
+                        const link = externalLink(p);
+                        if (!link || msgText.endsWith(link)) continue;
+                        const prefix = /[:—–]$/.test(msgText) ? " " : "";
+                        appendChunk(prefix + link, JSON.stringify([currentId, "link", p.id ?? link]));
                         continue;
                     }
                     if (rec.event === "delta.message_start") {
                         const id = p.message_id ? String(p.message_id) : null;
                         if (id && id !== currentId) {
                             currentId = id;
+                            currentAgent = p.agent_id ?? null;
                             msgText = "";
                             done = null;
                             lastDoneAt = 0;
@@ -1409,15 +1429,7 @@ export class MuseClient {
                             const key = id && Number.isSafeInteger(p.chunk_index) && p.chunk_index >= 0
                                 ? JSON.stringify([id, "chunk", p.chunk_index])
                                 : recStreamSeq ? JSON.stringify([id, "stream", recStreamSeq]) : null;
-                            if (key && seenText.has(key)) continue;
-                            if (key) {
-                                seenText.add(key);
-                                if (seenText.size > 4096) seenText.delete(seenText.values().next().value);
-                            } else allTextHasCursor = false;
-                            if (canRecover) checkAt = nextHistoryCheck();
-                            text += t;
-                            msgText += t;
-                            onText?.(t);
+                            appendChunk(t, key);
                         }
                         continue;
                     }
@@ -1552,6 +1564,13 @@ function qs(obj) {
         if (v != null) p.set(k, String(v));
     const s = p.toString();
     return s ? `?${s}` : "";
+}
+
+function externalLink(p) {
+    const url = p.data?.url;
+    if (typeof url !== "string" || !/^https?:\/\//i.test(url) || /[\s<>]/.test(url)) return "";
+    const parsed = URL.parse(url);
+    return parsed && !parsed.username && !parsed.password ? url : "";
 }
 
 // Image resources from delta.presentation use the same shape as delta.message_done.resources.

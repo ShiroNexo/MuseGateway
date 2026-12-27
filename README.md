@@ -1,97 +1,68 @@
-# Muse Gateway
+<h1 align="center">
+  <img src="public/favicon.svg" width="56" height="56" alt=""><br>
+  Muse Gateway
+</h1>
 
-**Use Muse from your OpenAI-compatible apps, scripts, and MCP clients.** Run the gateway on your computer, connect a Muse account in the dashboard, and point your client at `http://127.0.0.1:18610/v1` with the `muse-chat` model.
+<p align="center">
+  A self-hosted OpenAI-compatible API and MCP bridge for Muse.<br>
+  Connect multiple Muse accounts to one endpoint and track usage, quota, and latency.
+</p>
 
-[Quick start](#quick-start) · [LAN setup](#connect-from-another-device-lan) · [MCP setup](docs/guide.md#mcp-stdio-server) · [API reference](docs/guide.md#api-reference)
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#features">Features</a> ·
+  <a href="docs/guide.md#api-reference">API reference</a> ·
+  <a href="docs/guide.md#mcp-stdio-server">MCP</a> ·
+  <a href="#connect-from-another-device-lan">LAN setup</a>
+</p>
 
-![Muse Gateway overview with request activity, connection status and usage by account and model](docs/dashboard.png)
-
-> [!IMPORTANT]
-> This is an unofficial integration for trusted clients. You need authorized access to Muse. Prompts and synced files go to Muse. Keep the dashboard on loopback and keep credentials, logs and generated files private.
-
-## Features
-
-- **OpenAI-compatible API** — Chat Completions and Responses with streaming, function calling, and [JSON Schema validation](docs/guide.md#structured-output-and-tool-batches).
-- **Multi-account dashboard** — Per-account quotas, connection checks, latency, request logs, configurable failover, and encrypted cookie storage.
-- **Conversations and jobs** — Named threads, recent history, and [background jobs](docs/guide.md#background-chat-and-named-threads) you can poll or cancel via the API or [MCP](docs/guide.md#mcp-stdio-server).
-- **Images and search** — [Image generation](docs/guide.md#api-reference) with URL or Base64 output and [web search](docs/guide.md#spaces-and-web-search) through a configured Muse Space.
-- **[Sandbox](docs/guide.md#sandbox-mode)** — Sync a project folder to Muse and check for local conflicts before applying edits.
-- **[LAN access](#connect-from-another-device-lan)** — Optionally share the API with other devices while keeping the dashboard and admin API on localhost.
+![Dashboard showing hourly traffic and usage by account and model (sample data)](docs/dashboard.png)
 
 ## Quick start
 
-You need **Node.js 22 or newer**, npm and a signed-in Muse account. Run the commands from the repository root.
-
-### 1. Install dependencies
+You'll need **Node.js 22+**, npm, and a signed-in [Muse](https://muse.ai/) account. This is an unofficial integration. The gateway runs locally. Muse processes prompts and any files you sync.
 
 ```sh
+git clone https://github.com/ShiroNexo/MuseGateway.git
+cd MuseGateway
 npm ci
-```
-
-### 2. Create your local configuration
-
-On a fresh checkout, copy [`.env.example`](.env.example) to `.env`. Keep your existing file if you are upgrading.
-
-| Shell | Command |
-| --- | --- |
-| macOS or Linux | `cp .env.example .env` |
-| PowerShell | `Copy-Item .env.example .env` |
-
-Generate **two distinct values** by running this command twice. Paste one result into each API key placeholder in `.env`.
-
-```sh
-node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
-```
-
-| Variable | Use |
-| --- | --- |
-| `MUSE_API_KEY` | Give this to trusted API clients. |
-| `MUSE_ADMIN_KEY` | Use this for the dashboard and admin API. If omitted, the first API key also grants admin access. |
-
-The gateway encrypts account cookies with a key it creates when you first save an account. By default the key is stored in `data/accounts.json.muse-cookie.key`. Keep it private and back it up separately from the encrypted account store. If you already use `MUSE_COOKIE_ENCRYPTION_KEY`, keep the original value.
-
-### 3. Start the gateway
-
-```sh
+npm run setup
 npm start
 ```
 
-Open [the dashboard](http://127.0.0.1:18610/dashboard), sign in with the admin key and select **Add account**. Enter your own Muse session cookie in the local form, verify the connection and save.
+Open the local `.env` file to find your two keys. Setup generates them once and leaves an existing `.env` unchanged.
 
-### 4. Connect a client
+1. **Sign in** to the [local dashboard](http://127.0.0.1:18610/dashboard) with `MUSE_ADMIN_KEY`.
+2. **Add an account.** Select **+ Add account**. Under **Email**, enter your Muse email, select **Send code**, then enter the six-digit code and select **Verify & add**. You can also paste a session cookie under **Cookie** or add several accounts with **Bulk import**. The gateway [encrypts saved cookies automatically](docs/guide.md#private-data).
+3. **Connect your app** using the settings below. Give trusted clients only the API key. Keep the admin key and session cookie private.
 
-| Setting | Value |
+| Client setting | Value |
 | --- | --- |
 | Base URL | `http://127.0.0.1:18610/v1` |
-| API key | Value of `MUSE_API_KEY` |
+| API key | The value of `MUSE_API_KEY` in `.env` |
 | Model | `muse-chat` |
 
-Try a [first request](docs/guide.md#first-request) from Bash or PowerShell.
+Send a message in your app or try the [Bash or PowerShell example](docs/guide.md#first-request). In **Request logs**, look for your request, its HTTP status, and the account that handled it.
+
+| Accounts | Request logs |
+| --- | --- |
+| [![Three demo accounts with connection checks and quota bars](docs/accounts.png)](docs/accounts.png) | [![Sample requests with status, latency, and token counts](docs/logs.png)](docs/logs.png) |
+| Check Muse quota or diagnose a connection. | Compare time to first text and total duration. |
+
+## Features
+
+- **[Chat Completions and Responses](docs/guide.md#api-reference)** support streaming, [tool calls](docs/guide.md#tool-calls), and [JSON Schema validation](docs/guide.md#structured-output-and-tool-batches).
+- **[Account routing](docs/guide.md#configuration)** selects the least recently used account by default. Switch to round-robin or adjust the failover limit.
+- **[Named conversations](docs/guide.md#background-chat-and-named-threads)** let you resume a thread, read recent messages, and run background jobs through the API or [MCP](docs/guide.md#mcp-stdio-server).
+- **[Image generation](docs/guide.md#api-reference)** returns URLs or Base64. **[Web search](docs/guide.md#spaces-and-web-search)** uses a Muse Space action.
+- **[Sandbox](docs/guide.md#sandbox-mode)** lets you browse remote files, sync a project folder, and check for conflicts before applying edits locally.
 
 ## Connect from another device (LAN)
 
-After [local setup](#quick-start), add or uncomment this line in the gateway's `.env` and restart it with `npm start`.
+On a trusted network, set `MUSE_REMOTE_ENABLED=1` in `.env` and restart the gateway. Use the host's LAN address and port **18611**, for example `http://192.168.1.10:18611/v1`. Keep the same API key and model.
 
-```dotenv
-MUSE_REMOTE_ENABLED=1
-```
-
-On the computer running MuseGateway, run `ipconfig` and find the IPv4 address for its active Wi-Fi or Ethernet adapter. If the address is `192.168.1.10`, use these settings on your other device.
-
-| Setting | Example |
-| --- | --- |
-| Base URL | `http://192.168.1.10:18611/v1` |
-| API key | Your existing `MUSE_API_KEY` |
-| Model | `muse-chat` |
-
-Use HTTP on a trusted LAN. Find the [PowerShell connection check and remote options](docs/guide.md#remote-access) in the guide. The dashboard stays on localhost.
+The LAN listener uses plain HTTP. The dashboard and admin API stay on localhost. See [remote access](docs/guide.md#remote-access) for connection checks and IP restrictions.
 
 ## Documentation
 
-- [API reference and request examples](docs/guide.md#api-reference)
-- [Configuration and troubleshooting](docs/guide.md#configuration)
-- [Tests and development](docs/guide.md#development)
-
-## License
-
-Muse Gateway is distributed under the [MIT License](LICENSE).
+[Configuration](docs/guide.md#configuration) · [Troubleshooting](docs/guide.md#troubleshooting) · [Development](docs/guide.md#development) · [MIT license](LICENSE)

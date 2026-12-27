@@ -615,6 +615,25 @@ async function provisionSearchTarget(account, target) {
     }
 }
 
+export async function ensureWebSearchAccount(accountKey) {
+    if (!WEB_SEARCH_AUTO_PROVISION) return null;
+    const account =
+        typeof accountKey === "string"
+            ? pool.accounts.find(
+                  (entry) =>
+                      entry.id === accountKey || entry.label === accountKey,
+              )
+            : accountKey;
+    if (!account || account.enabled === false) return null;
+    const target = {
+        account,
+        ...resolveSearchTarget(account, null, null),
+    };
+    if (!target.space || !target.actionName || !target.space.trim())
+        return null;
+    return provisionSearchTarget(account, target);
+}
+
 async function executeWebSearch({
     text,
     vertical,

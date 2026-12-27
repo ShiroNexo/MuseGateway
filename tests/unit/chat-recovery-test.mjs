@@ -67,6 +67,27 @@ function clientFor(records, { disconnect = false, history = null } = {}) {
 }
 
 {
+    const link = {
+        kind: "external_link", message_id: "link-message", id: "source",
+        agent_id: "main", transcript_surface: "main_chat", data: { url: "https://example.org/news" },
+    };
+    const { client } = clientFor([
+        event("delta.message_start", { message_id: assistantId, agent_id: "main" }, 1),
+        event("delta.text_append", { message_id: assistantId, text: "Source:", chunk_index: 0 }, 2),
+        event("delta.presentation", { ...link, agent_id: "other", id: "other", data: { url: "https://other.example/" } }, 3),
+        event("delta.presentation", { ...link, data: { url: "javascript:alert(1)" } }, 4),
+        event("delta.presentation", link, 5),
+        event("delta.presentation_update", link, 6),
+        event("delta.message_done", { message_id: assistantId, status: "completed" }, 7),
+        event("agent.status", { activity_code: "online" }, 8),
+    ]);
+    const parts = [];
+    const result = await client.chat("test", { timeoutMs: 1500, onText: t => parts.push(t) });
+    assert.equal(result.text, "Source: https://example.org/news");
+    assert.equal(parts.join(""), result.text);
+}
+
+{
     const { client, observed } = clientFor([], { disconnect: true });
     await assert.rejects(client.chat("test", { timeoutMs: 1500 }), (error) =>
         error.code === "fixture_disconnect" && error.turnAccepted === true);

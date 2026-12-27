@@ -44,6 +44,12 @@ try {
         const retry = resolvePrompt([...first, reply], tools, session, catalog);
         assert.equal(retry.mode, "delta:retry");
         assert.equal(retry.toolTokens, 0);
+        for (const { prompt } of [initial, delta, retry]) {
+            assert.match(prompt, /Muse's built-in web search/);
+            assert.match(prompt, /Do not call Tavily or another client search tool unless explicitly requested/);
+            assert.match(prompt, /Use client tools for workspace tasks/);
+            assert.doesNotMatch(prompt, /use a built-in tool, or answer/);
+        }
 
         const changedTools = [{ type: "function", function: { name: "summarize" } }];
         const changedCatalog = toolCatalogFor(changedTools, session);

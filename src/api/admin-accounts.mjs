@@ -12,6 +12,7 @@ import {
     reconnectPoolAccount,
 } from "../accounts/service.mjs";
 import { ACCOUNTS_FILE } from "../config/settings.mjs";
+import { ensureWebSearchAccount } from "../spaces/actions.mjs";
 import { sendJson, sendError, readJson, httpError } from "./http.mjs";
 
 export async function handleAdminAccounts(req, res, path) {
@@ -47,6 +48,12 @@ export async function handleAdminAccounts(req, res, path) {
                 enabled: body.enabled !== false,
             });
             pool.syncAccounts(accountStore.poolAccounts());
+            if (verified)
+                ensureWebSearchAccount(account.id).catch((error) => {
+                    console.error(
+                        `[web-search] auto-provision failed for ${account.id}: ${error?.message ?? String(error)}`,
+                    );
+                });
             return sendJson(res, 201, {
                 object: "account",
                 account: accountView(account),

@@ -242,6 +242,15 @@ try {
     const dashboard = await r.text();
     assert.match(dashboard, /Admin sign-in/);
     assert.match(dashboard, /Gateway overview/);
+    assert.ok(dashboard.includes('rel="icon" href="/favicon.svg"'));
+    r = await fetch(`${base}/favicon.svg`);
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get("content-type"), "image/svg+xml");
+    assert.match(await r.text(), /^<svg /);
+    r = await fetch(`${base}/favicon.ico`);
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get("content-type"), "image/x-icon");
+    assert.deepEqual([...new Uint8Array(await r.arrayBuffer(), 0, 6)], [0, 0, 1, 0, 3, 0]);
     r = await fetch(`${base}/dashboard/app.js`);
     assert.equal(r.status, 200);
     r = await fetch(`${base}/dashboard/accounts-view.js`);

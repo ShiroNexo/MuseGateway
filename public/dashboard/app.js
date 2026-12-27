@@ -30,6 +30,10 @@ import { overviewFromLogs } from "./overview-usage.js";
 import { initSandbox, renderSandbox, resetSandbox } from "./sandbox-view.js";
 import { initSpaces, renderSpaces, resetSpaces } from "./spaces-view.js";
 
+let otpFlowId = null;
+let otpRevision = 0;
+let addRevision = 0;
+
 // Draw a ribbon of curves across the login panel.
 const wave = $("wave");
 for (let i = 0; i <= 44; i++) {
@@ -89,7 +93,7 @@ function setGatewayStatus(ok, status) {
     const el = $("gateway-status");
     el.className = `gateway-status ${ok ? "online" : "offline"}`;
     el.textContent = ok
-        ? `Online Â· uptime ${fmtUptime(status?.uptime_s)}`
+        ? `Online · uptime ${fmtUptime(status?.uptime_s)}`
         : "Gateway unreachable";
 }
 
@@ -203,7 +207,7 @@ function openEdit(account) {
     state.editing = account;
     $("edit-id").value = account.id;
     $("edit-subtitle").textContent =
-        `${account.id} Â· ${account.source === "legacy" ? "cookie.txt or environment" : "accounts.json"}`;
+        `${account.id} · ${account.source === "legacy" ? "cookie.txt or environment" : "accounts.json"}`;
     $("edit-label").value = account.label;
     $("edit-enabled").checked = account.enabled;
     $("edit-cookie").value = "";
@@ -218,12 +222,120 @@ function closeEdit() {
     state.editing = null;
 }
 
-function openAdd() {
+function resetAddDialog() {
+    addRevision++;
+    for (const form of document.querySelectorAll(".add-panels form")) form.reset();
     hideError($("add-error"));
+    resetOtpCode();
     $("bulk-result").hidden = true;
     $("bulk-result").textContent = "";
+}
+
+function openAdd() {
+    resetAddDialog();
+    const initial = document.querySelector('input[name="add-method"][value="otp-form"]');
+    initial.checked = true;
+    selectAddMethod(initial);
     showDialog($("add-dialog"));
-    $("add-label").focus();
+    $("otp-email").focus();
+}
+
+function selectAddMethod(method) {
+    for (const form of document.querySelectorAll(".add-panels form"))
+        form.hidden = form.id !== method.value;
+}
+
+function setOtpStep(flowId) {
+    otpFlowId = flowId;
+    const sent = Boolean(flowId);
+    $("otp-code-field").hidden = !sent;
+    $("otp-code").disabled = !sent;
+    $("otp-code").value = "";
+    $("otp-verify").hidden = !sent;
+    $("otp-help").hidden = sent;
+    $("otp-status").hidden = !sent;
+    const send = $("otp-send");
+    send.classList.toggle("primary", !sent);
+    send.classList.toggle("secondary", sent);
+    send.dataset.label = sent ? "Resend code" : "Send code";
+    send.textContent = send.dataset.label;
+}
+
+function resetOtpCode() {
+    otpRevision++;
+    setOtpStep(null);
+    $("otp-status").textContent = "";
+    hideError($("otp-error"));
+}
+
+async function submitOtpSend() {
+    if ($("otp-send").disabled || $("otp-verify").disabled) return;
+    hideError($("otp-error"));
+    const email = $("otp-email").value.trim();
+    if (!$("otp-email").validity.valid) {
+        showError($("otp-error"), "Enter a valid Muse account email.");
+        $("otp-email").focus();
+        return;
+    }
+    const revision = otpRevision;
+    const btn = $("otp-send");
+    rememberButton(btn);
+    setButtonBusy(btn, true, "Sending...");
+    try {
+        const r = await api("/admin/auth/otp/start", {
+            method: "POST",
+            body: { email },
+        });
+        if (revision !== otpRevision) return;
+        setOtpStep(r.flow_id);
+        $("otp-status").textContent = `Code sent to ${r.email}.`;
+        if (!$("otp-form").hidden) $("otp-code").focus();
+    } catch (e) {
+        if (revision === otpRevision && e.status !== 401) showError($("otp-error"), e.message);
+    } finally {
+        setButtonBusy(btn, false);
+    }
+}
+
+async function submitOtpVerify(event) {
+    event.preventDefault();
+    if ($("otp-send").disabled || $("otp-verify").disabled) return;
+    hideError($("otp-error"));
+    if (!otpFlowId) return submitOtpSend();
+    const revision = otpRevision;
+    const code = $("otp-code").value.trim();
+    if (!/^\d{6}$/.test(code)) {
+        showError($("otp-error"), "Enter the 6-digit code");
+        return;
+    }
+    const label = $("otp-label").value.trim();
+    const btn = $("otp-verify");
+    rememberButton(btn);
+    setButtonBusy(btn, true, "Verifying...");
+    try {
+        const r = await api("/admin/auth/otp/verify", {
+            method: "POST",
+            body: {
+                flow_id: otpFlowId,
+                code,
+                ...(label ? { label } : {}),
+            },
+        });
+        toast(
+            `Added ${r.account.label}${r.verified ? " and verified" : ""}`,
+            "success",
+        );
+        if (revision === otpRevision) {
+            $("otp-form").reset();
+            resetOtpCode();
+            if (!$("otp-form").hidden) hideDialog($("add-dialog"));
+        }
+        await loadData({ quiet: true });
+    } catch (e) {
+        if (revision === otpRevision && e.status !== 401) showError($("otp-error"), e.message);
+    } finally {
+        setButtonBusy(btn, false);
+    }
 }
 
 async function submitEdit(event) {
@@ -268,6 +380,7 @@ async function submitEdit(event) {
 
 async function submitAdd(event) {
     event.preventDefault();
+    const revision = addRevision;
     hideError($("add-error"));
     const label = $("add-label").value.trim();
     const cookie = $("add-cookie").value;
@@ -288,12 +401,13 @@ async function submitAdd(event) {
             `Added ${r.account.label}${r.verified ? " and verified" : ""}`,
             "success",
         );
-        $("add-form").reset();
-        $("add-verify").checked = true;
-        hideDialog($("add-dialog"));
+        if (revision === addRevision) {
+            $("add-form").reset();
+            if (!$("add-form").hidden) hideDialog($("add-dialog"));
+        }
         await loadData({ quiet: true });
     } catch (e) {
-        if (e.status !== 401) showError($("add-error"), e.message);
+        if (revision === addRevision && e.status !== 401) showError($("add-error"), e.message);
     } finally {
         setButtonBusy(btn, false);
     }
@@ -318,6 +432,7 @@ function parseBulkInput(text) {
 
 async function submitBulk(event) {
     event.preventDefault();
+    const revision = addRevision;
     const resultEl = $("bulk-result");
     resultEl.hidden = true;
     resultEl.textContent = "";
@@ -346,21 +461,20 @@ async function submitBulk(event) {
             lines.push(
                 `- row ${e.index + 1}${e.label ? ` (${e.label})` : ""}: ${e.error}`,
             );
-        resultEl.hidden = false;
-        resultEl.textContent = lines.join("\n");
+        if (revision === addRevision) {
+            resultEl.hidden = false;
+            resultEl.textContent = lines.join("\n");
+        }
         toast(
             r.added.length
                 ? `Accounts imported: ${r.added.length}${r.errors?.length ? `, ${r.errors.length} failed` : ""}`
                 : "No accounts were imported",
             r.added.length ? (r.errors?.length ? "info" : "success") : "error",
         );
-        if (!r.errors?.length) {
-            $("bulk-input").value = "";
-            $("bulk-verify").checked = false;
-        }
+        if (revision === addRevision && !r.errors?.length) $("bulk-form").reset();
         if (r.added.length) await loadData({ quiet: true });
     } catch (e) {
-        if (e.status !== 401) {
+        if (revision === addRevision && e.status !== 401) {
             resultEl.hidden = false;
             resultEl.textContent = e.message;
         }
@@ -438,7 +552,15 @@ function bindEvents() {
     );
     $("add-open-btn").addEventListener("click", openAdd);
     $("add-close").addEventListener("click", () => hideDialog($("add-dialog")));
+    for (const method of document.querySelectorAll('input[name="add-method"]'))
+        method.addEventListener("change", () => selectAddMethod(method));
+    $("add-dialog").addEventListener("close", () => {
+        if (!$("add-dialog").open) resetAddDialog();
+    });
+    $("otp-email").addEventListener("input", resetOtpCode);
     $("add-form").addEventListener("submit", submitAdd);
+    $("otp-form").addEventListener("submit", submitOtpVerify);
+    $("otp-send").addEventListener("click", submitOtpSend);
     $("bulk-form").addEventListener("submit", submitBulk);
     $("edit-form").addEventListener("submit", submitEdit);
     $("edit-cancel").addEventListener("click", closeEdit);

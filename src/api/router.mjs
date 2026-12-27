@@ -132,9 +132,9 @@ export async function handleRequest(req, res, remotePolicy) {
                     : "text/javascript; charset=utf-8",
             );
         }
-        if (req.method === "GET" && path === "/favicon.ico") {
-            res.writeHead(204);
-            return res.end();
+        if (req.method === "GET" && (path === "/favicon.svg" || path === "/favicon.ico")) {
+            const type = path.endsWith(".svg") ? "image/svg+xml" : "image/x-icon";
+            return sendStatic(res, path.slice(1), type, { "Cache-Control": "public, max-age=86400" });
         }
         if (req.method === "GET" && path === "/healthz")
             return sendJson(res, 200, {

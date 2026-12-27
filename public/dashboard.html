@@ -5,6 +5,8 @@
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="color-scheme" content="dark" />
         <title>Muse Gateway Dashboard</title>
+        <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any" />
         <link rel="stylesheet" href="/dashboard/dashboard.css" />
     </head>
     <body>
@@ -527,27 +529,29 @@
 
         <dialog
             id="add-dialog"
-            class="modal modal-wide"
+            class="modal"
             aria-labelledby="add-title"
         >
             <div class="modal-head">
-                <div>
-                    <h2 id="add-title">Add account</h2>
-                    <p class="muted small">
-                        Cookies are stored on the gateway and hidden after saving.
-                    </p>
-                </div>
+                <h2 id="add-title">Add account</h2>
                 <button
                     id="add-close"
                     class="btn ghost small-btn"
+                    aria-label="Close"
                     type="button"
                 >
-                    Close
+                    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                    </svg>
                 </button>
             </div>
-            <div class="add-grid">
-                <form id="add-form" class="stack" novalidate>
-                    <h3>Add a single account</h3>
+            <div class="add-methods" role="radiogroup" aria-label="Sign-in method">
+                <label><input class="sr-only" type="radio" name="add-method" value="otp-form" checked><span>Email</span></label>
+                <label><input class="sr-only" type="radio" name="add-method" value="add-form"><span>Cookie</span></label>
+                <label><input class="sr-only" type="radio" name="add-method" value="bulk-form"><span>Bulk import</span></label>
+            </div>
+            <div class="add-panels">
+                <form id="add-form" class="stack" hidden novalidate>
                     <label class="field">
                         <span>Label <em>(optional)</em></span>
                         <input
@@ -556,20 +560,21 @@
                             type="text"
                             maxlength="80"
                             autocomplete="off"
-                            placeholder="Example: Primary Muse account"
+                            placeholder="Primary account"
                         />
                     </label>
                     <label class="field">
-                        <span>Cookie muse.ai</span>
+                        <span>Muse session cookie</span>
                         <textarea
                             id="add-cookie"
                             name="cookie"
-                            rows="8"
+                            rows="4"
                             spellcheck="false"
                             autocomplete="off"
-                            placeholder="Cookie: hatch_sess=...; hatch_vml=...; hatch_gw=...;"
+                            placeholder="hatch_sess=...; hatch_vml=..."
                             required
                         ></textarea>
+                        <small>Include <code>hatch_sess</code>. Other cookies are optional.</small>
                     </label>
                     <label class="check">
                         <input id="add-verify" type="checkbox" checked />
@@ -589,22 +594,68 @@
                         Add account
                     </button>
                 </form>
-                <form id="bulk-form" class="stack" novalidate>
-                    <h3>Bulk import</h3>
-                    <p class="muted small">
-                        Enter up to 50 accounts, one per line. Use <code>label | cookie</code> or omit the label to assign one automatically. Blank lines and <code>#</code> comments are ignored.
-                    </p>
+                <form id="otp-form" class="stack" novalidate>
                     <label class="field">
-                        <span>Accounts</span>
+                        <span>Muse account email</span>
+                        <input
+                            id="otp-email"
+                            name="otp-email"
+                            type="email"
+                            autocomplete="username"
+                            placeholder="name@example.com"
+                            required
+                        />
+                        <small id="otp-help">We'll send a 6-digit sign-in code to this address.</small>
+                    </label>
+                    <label class="field" id="otp-code-field" hidden>
+                        <span>Verification code</span>
+                        <input
+                            id="otp-code"
+                            name="otp-code"
+                            type="text"
+                            inputmode="numeric"
+                            pattern="[0-9]{6}"
+                            maxlength="6"
+                            autocomplete="one-time-code"
+                            placeholder="000000"
+                            disabled
+                        />
+                    </label>
+                    <label class="field">
+                        <span>Label <em>(optional)</em></span>
+                        <input
+                            id="otp-label"
+                            name="otp-label"
+                            type="text"
+                            maxlength="80"
+                            autocomplete="off"
+                            placeholder="Defaults to the email"
+                        />
+                    </label>
+                    <p id="otp-status" class="form-note" role="status" hidden></p>
+                    <p id="otp-error" class="form-error" role="alert" hidden></p>
+                    <div class="otp-actions">
+                        <button id="otp-send" class="btn primary" type="button">
+                            Send code
+                        </button>
+                        <button id="otp-verify" class="btn primary" type="submit" hidden>
+                            Verify &amp; add
+                        </button>
+                    </div>
+                </form>
+                <form id="bulk-form" class="stack" hidden novalidate>
+                    <label class="field">
+                        <span>Accounts <em>(up to 50)</em></span>
                         <textarea
                             id="bulk-input"
                             name="bulk"
-                            rows="8"
+                            rows="6"
                             spellcheck="false"
                             autocomplete="off"
-                            placeholder="Backup 1 | hatch_sess=...; hatch_vml=..."
+                            placeholder="Primary | hatch_sess=...&#10;Backup | hatch_sess=..."
                             required
                         ></textarea>
+                        <small>One cookie per line. Use <code>label | cookie</code> or omit the label. Blank lines and <code>#</code> comments are ignored.</small>
                     </label>
                     <label class="check">
                         <input id="bulk-verify" type="checkbox" />
@@ -618,15 +669,18 @@
                     ></p>
                     <button
                         id="bulk-submit"
-                        class="btn secondary wide"
+                        class="btn primary wide"
                         type="submit"
                     >
                         Import accounts
                     </button>
                 </form>
             </div>
-            <p class="hint">
-                Include <code>hatch_sess</code>. <code>hatch_vml</code> and <code>hatch_gw</code> are optional. Dashboard accounts are stored in <code>data/accounts.json</code>.
+            <p class="add-privacy">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                    <rect x="3" y="7" width="10" height="8" rx="2"/><path d="M5 7V4a3 3 0 0 1 6 0v3"/>
+                </svg>
+                Session cookies are encrypted on this gateway.
             </p>
         </dialog>
 
