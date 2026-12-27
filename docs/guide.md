@@ -1,8 +1,59 @@
 # API and integration guide
 
-[Back to setup](../README.md#quick-start) · [Tool calls](#tool-calls) · [Structured output](#structured-output-and-tool-batches) · [Sandbox](#sandbox-mode) · [Spaces](#spaces-and-web-search) · [Diagnostics](#diagnostics)
+[Back to setup](../README.md#quick-start) · [First request](#first-request) · [API reference](#api-reference) · [Tool calls](#tool-calls) · [Structured output](#structured-output-and-tool-batches) · [Sandbox](#sandbox-mode) · [Spaces](#spaces-and-web-search) · [Diagnostics](#diagnostics)
 
 Use the API key for model requests and the admin key for `/admin` routes. Examples assume the default loopback address. The gateway implements a subset of the OpenAI API. Test the features your client needs before relying on them.
+
+## First request
+
+In a second terminal, use the API key from `.env`. Starting the gateway does not export variables into other shells.
+
+### Bash
+
+```bash
+read -rs -p "Gateway API key: " MUSE_API_KEY
+echo
+curl -sS http://127.0.0.1:18610/v1/chat/completions \
+  -H "Authorization: Bearer $MUSE_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"muse-chat","messages":[{"role":"user","content":"Explain DNS in one sentence."}]}'
+```
+
+### PowerShell
+
+```powershell
+$key = Read-Host "Gateway API key" -AsSecureString
+$headers = @{ Authorization = "Bearer " + [System.Net.NetworkCredential]::new("", $key).Password }
+$body = @{
+    model = "muse-chat"
+    messages = @(@{ role = "user"; content = "Explain DNS in one sentence." })
+} | ConvertTo-Json -Depth 4
+$url = "http://127.0.0.1:18610/v1/chat/completions"
+$result = Invoke-RestMethod -Method Post -Uri $url -Headers $headers -ContentType "application/json" -Body $body
+$result.choices[0].message.content
+```
+
+Read the reply in `choices[0].message.content`. To stream, add `"stream": true` to the JSON and use `curl -N`. Open **Request logs** to check latency, status and estimated usage.
+
+## API reference
+
+When Muse generates images during `POST /v1/chat/completions`, read their URLs from `choices[0].message.images[].image_url.url`. With streaming enabled, read `choices[0].delta.images[].image_url.url` before the final chunk.
+
+Send `Authorization: Bearer <API_KEY>` with these requests. Use `Content-Type: application/json` for POST bodies.
+
+| Method | Path | Example or purpose |
+| --- | --- | --- |
+| GET | `/v1/models` | List configured model IDs |
+| GET, DELETE | `/v1/chat/tasks/{id}` | Read or cancel a background chat |
+| GET | `/v1/threads` | List named conversations for this API key |
+| GET | `/v1/threads/{alias}/history?limit=20` | Read recent messages directly from Muse |
+| POST | `/v1/chat/completions` | [Send the full message history](#first-request) |
+| POST | `/v1/responses` | `{"model":"muse-chat","input":"Explain DNS."}` |
+| POST | `/v1/images/generations` | `{"model":"muse-image","prompt":"A paper lighthouse","response_format":"b64_json"}` |
+| GET | `/v1/images/generations/{id}` | Poll a task created with `"async": true` |
+| POST | `/v1/tools/web-search` | `{"query":"lunar phases","limit":5}` with a [configured Space](#spaces-and-web-search) |
+
+Image edits, audio and video are unsupported. Continuation via `previous_response_id` uses an in-memory cache. Use a named thread if you want an alias saved in the local thread cache. See the [integration guide](#tool-calls) for tool calls, validation and streaming behavior.
 
 ## Tool calls
 
@@ -167,6 +218,17 @@ MUSE_REMOTE_ENABLED=1
 
 Connect to `http://<server-ip>:18611/v1` with your existing API key. Dashboard, admin, health checks and sandbox models stay on the local listener. Remote continuations use aliases or previous response IDs. Remote web search calls the configured Space without provisioning it. Remote image generation runs synchronously. Media links expire after 15 minutes or when the gateway restarts.
 
+To check from the other device with PowerShell, replace the example IP and enter your API key when prompted. A response with a `data` model list confirms the connection without using Muse quota.
+
+```powershell
+$gatewayUrl = "http://192.168.1.10:18611/v1"
+$gatewayKey = Read-Host "Gateway API key" -AsSecureString
+$headers = @{ Authorization = "Bearer " + [System.Net.NetworkCredential]::new("", $gatewayKey).Password }
+Invoke-RestMethod -Uri "$gatewayUrl/models" -Headers $headers
+```
+
+Keep `MUSE_HOST=127.0.0.1`. The dashboard stays at `http://127.0.0.1:18610/dashboard` on the gateway computer. If the other device gets a connection timeout, check that gateway port `18611` is reachable from that device through Windows Firewall. Use this HTTP setup on a trusted LAN.
+
 | Optional setting | Purpose |
 | --- | --- |
 | `MUSE_REMOTE_HOST` and `MUSE_REMOTE_PORT` | Override `0.0.0.0:18611` |
@@ -186,3 +248,78 @@ The remote listener limits each allowed IP to 120 requests per minute, each remo
 `GET /admin/accounts/{id}/diagnose` returns passive connection diagnostics including status, upstream VM metadata, wake status, last error stage/code/timestamp, connect latency, and recommendations. `POST /admin/accounts/{id}/diagnose` probes the account connection and reports `{probe: {ok, latency_ms, stage, code, error}}`. When an account connects, the gateway calls `POST /api/hatch/vm/wake` after pairing and re-requests wake during socket retries, then retries the Noise WebSocket with capped backoff (up to 8 attempts, 1–5s delays). The Accounts tab has a **Diagnose** button, and `/admin/status` includes connection timing/stage/wake fields.
 
 `GET /admin/quota` reports estimated gateway usage. Use `GET /admin/quota/upstream` to check Muse quota. These values measure different things. The dashboard Overview uses the selected window for its chart and totals. The 24-hour, 7-day, and 30-day windows roll back from the current time. All time covers retained requests.
+
+## Dashboard and admin API
+
+Use the **admin key** for `/admin/*`. Health and readiness are public on the listening interface.
+
+**Overview** defaults to **Last 24 hours**. Use the time range dropdown to switch to **Last 7 days**, **Last 30 days**, or **All time**. The selection updates the request chart, totals, and usage tables by account and model. All time covers the request logs still retained by the gateway.
+
+| Tab | What to inspect | Related routes |
+| --- | --- | --- |
+| Overview | Connection ratio, request activity and estimated usage | `GET /admin/status`, `GET /admin/stats`, `GET /admin/quota` |
+| Accounts | Account settings, upstream quota and [diagnostics](#diagnostics) | `GET /admin/accounts`, `GET /admin/quota/upstream` |
+| Request logs | Timing, status, tool calls and errors | `GET /admin/requests?limit=25` |
+| Sandbox | Browse, search, preview and download remote files | `GET /admin/sandbox/search` |
+| Spaces | Invoke actions and review the invocation ledger | `GET` and `POST /admin/spaces/actions` |
+
+## Configuration
+
+[Remote access](#remote-access) is opt-in and uses a separate HTTP listener. The dashboard and admin API stay on the loopback listener.
+
+Restart after editing `.env`. Existing process variables take precedence. See [defaults](../src/config/settings.mjs) and the [environment template](../.env.example).
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `MUSE_HOST` | `127.0.0.1` | Listening interface |
+| `MUSE_PORT` | `18610` | HTTP port |
+| `MUSE_MODELS` | `muse-chat,muse,muse-ai,gpt-4o` | Comma-separated model aliases |
+| `MUSE_API_KEYS` | unset | Comma-separated keys, takes precedence over `MUSE_API_KEY` |
+| `MUSE_POOL_STRATEGY` | `lru` | Account selection, also supports `round_robin` |
+| `MUSE_MAX_FAILOVER` | `2` | Failover limit |
+| `MUSE_CHAT_TIMEOUT_MS` | `180000` | Chat timeout in milliseconds. A deadline returns HTTP 504 with `chat_timeout` or an SSE error on an open stream. The gateway avoids resending an uncertain turn to another account. |
+| `MUSE_MAX_LOG` | `500` | Recent entries retained in memory. The JSONL file compacts to this limit on startup and whenever it reaches twice the limit. |
+| `MUSE_DATA_DIR` | `data` | Session state and default media directory |
+| `MUSE_ACCOUNTS_FILE` | `data/accounts.json` | Managed account store |
+| `MUSE_REQUESTS_LOG_FILE` | `data/requests.jsonl` | Persisted request log. `key` is a 12-character SHA-256 fingerprint for authenticated requests. Invalid keys and legacy prefixes are recorded as `null`. |
+
+Changing `MUSE_DATA_DIR` alone leaves the account and request log paths unchanged. Configure those separately if moving runtime data.
+
+### Private data
+
+- Keep `.env`, `cookie.txt`, `data/` and custom storage paths out of Git. The cookie encryption key protects saved cookies. Logs, account labels, session state and media can still contain private information.
+- The dashboard can remember the admin key in browser storage. Use a trusted browser profile and sign out when finished.
+- Anyone who can reach the gateway and has a generated media URL can read that file. Use `b64_json` when you want inline output.
+- Before using [sandbox models](#sandbox-mode), set both root variables and review the project contents. Write mode can change local files.
+- Redact request details, account identifiers, keys, cookies and local paths before sharing issue reports.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| `EADDRINUSE` or an unexpected dashboard | Check which process owns port 18610. Stop the old instance or change `MUSE_PORT` and update your client URL. |
+| HTTP 401 | Check the Bearer header and whether the route expects the admin key or an API key. |
+| Health passes but readiness returns 503 | Open **Accounts**, enable an account and run **Diagnose**. Check the Muse session if connection fails. |
+| Account store cannot be opened | Restore the original `.muse-cookie.key` beside the store, or restore the original `MUSE_COOKIE_ENCRYPTION_KEY` if you configured one. |
+| A previous response ID returns 404 | Use the original client key and user label, or resend the full input if the cached response is gone. |
+| Web search is unavailable | Check the Space slug, action name and account access in the [Spaces guide](#spaces-and-web-search). |
+
+## Development
+
+```sh
+npm ci
+npm test
+```
+
+The [offline runner](../tests/run-offline.mjs) runs unit tests and local integration tests. It starts temporary servers on loopback and needs no real Muse session. To verify live text generation, run `node tests/live/text-test.mjs` with an enabled managed account and its cookie encryption key. This opt-in test sends four short turns to Muse across two new conversations and can consume quota. It checks JSON and streaming replies, chat history reuse and Responses continuation. It uses temporary local storage and leaves the two conversations on Muse.
+
+To check one enabled managed account, run `node tests/live/text-test.mjs --check-account "Account label"` with its label or ID. The checker adds that account to a temporary empty store and tests verification, diagnosis, quota, uncached web search and a required function call. It disables search auto-provisioning and failover so another account cannot mask a failure. The test can consume quota and leave a conversation and tool files on Muse.
+
+| Command | Purpose |
+| --- | --- |
+| `npm run smoke` | Run the gateway smoke test |
+| `npm run sandbox -- list` | List files through a running gateway |
+| `npm run cleanup:sessions -- --help` | Show session retention options |
+| `npm run migrate:legacy` | Import legacy cookies into the encrypted store |
+
+Start with [the server](../src/server.mjs), [HTTP routes](../src/api/router.mjs), [dashboard](../public/dashboard.html) or [maintenance scripts](../scripts/). When reporting a problem, include your OS, Node version, steps to reproduce and a sanitized error message.
