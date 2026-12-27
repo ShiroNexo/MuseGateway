@@ -9,16 +9,14 @@
 > [!IMPORTANT]
 > This is an unofficial integration for trusted clients. You need authorized access to Muse. Prompts and synced files go to Muse. Keep the dashboard on loopback and keep credentials, logs and generated files private.
 
-## Why use Muse Gateway?
+## Features
 
-| If you want to… | Muse Gateway gives you… |
-| --- | --- |
-| Connect an app you already use | Chat Completions and Responses endpoints with streaming, function calling, and [JSON Schema validation](docs/guide.md#structured-output-and-tool-batches). |
-| Keep track of work across requests | Named conversations, recent history from Muse, and [background jobs](docs/guide.md#background-chat-and-named-threads) you can poll or cancel. The same workflow is available through [MCP](docs/guide.md#mcp-stdio-server). |
-| See which account handled a request | A dashboard with per-account quota, connection checks, latency, and request logs. Configure account failover and store session cookies encrypted on disk. |
-| Use Muse images or web search in your app | An [image API](docs/guide.md#api-reference) that returns URLs or Base64, plus [web search through a configured Muse Space](docs/guide.md#spaces-and-web-search). |
-| Work with local project files | A [sandbox](docs/guide.md#sandbox-mode) that syncs a selected folder to Muse and can apply edits after checking for local conflicts. |
-| Connect from a second device | [One setting for LAN access](#connect-from-another-device-lan). Use your existing API key for the remote API while the dashboard and admin stay on localhost. |
+- **OpenAI-compatible API** — Chat Completions and Responses with streaming, function calling, and [JSON Schema validation](docs/guide.md#structured-output-and-tool-batches).
+- **Multi-account dashboard** — Per-account quotas, connection checks, latency, request logs, configurable failover, and encrypted cookie storage.
+- **Conversations and jobs** — Named threads, recent history, and [background jobs](docs/guide.md#background-chat-and-named-threads) you can poll or cancel via the API or [MCP](docs/guide.md#mcp-stdio-server).
+- **Images and search** — [Image generation](docs/guide.md#api-reference) with URL or Base64 output and [web search](docs/guide.md#spaces-and-web-search) through a configured Muse Space.
+- **[Sandbox](docs/guide.md#sandbox-mode)** — Sync a project folder to Muse and check for local conflicts before applying edits.
+- **[LAN access](#connect-from-another-device-lan)** — Optionally share the API with other devices while keeping the dashboard and admin API on localhost.
 
 ## Quick start
 
