@@ -1,0 +1,26 @@
+.env
+.env.*
+!.env.example
+cookie.txt
+data/
+node_modules/
+*.log
+
+# Local secrets, backups, and generated diagnostics
+.env-*
+.envrc
+cookie.txt.*
+cookies.txt
+*.pem
+*.key
+*.p12
+*.pfx
+*.jsonl
+accounts.json
+thread-cache.json
+session-usage.json
+docs-noise-routes.md
+report.*.json
+coverage/
+.DS_Store
+Thumbs.db

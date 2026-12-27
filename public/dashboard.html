@@ -1,0 +1,724 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="color-scheme" content="dark" />
+        <title>Muse Gateway Dashboard</title>
+        <link rel="stylesheet" href="/dashboard/dashboard.css" />
+    </head>
+    <body>
+        <div
+            id="toast-region"
+            class="toast-region"
+            aria-live="polite"
+            aria-atomic="false"
+        ></div>
+
+        <main id="login-view" class="login-shell">
+            <section class="login-card" aria-labelledby="login-title">
+                <div class="login-intro">
+                    <div class="brand-row">
+                        <div class="brand-mark" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 26 26" fill="currentColor"><path d="M1 21 7 5h5L6 21zm7 0 6-16h5l-6 16zm7 0 5-13 5 13z"/></svg></div>
+                        <span class="brand-name">Muse Gateway</span>
+                    </div>
+                    <svg id="wave" viewBox="0 0 440 200" aria-hidden="true" fill="none" stroke="currentColor" stroke-width=".85"></svg>
+                    <div>
+                        <h1 id="login-title">Gateway dashboard</h1>
+                        <p>Monitor your Muse accounts, connections, and usage.</p>
+                    </div>
+                </div>
+                <div class="login-content">
+                    <h2>Admin sign-in</h2>
+                    <form id="login-form" class="stack" novalidate>
+                        <label class="field">
+                            <span>Admin key</span>
+                            <input
+                                id="login-key"
+                                name="admin_key"
+                                type="password"
+                                autocomplete="current-password"
+                                placeholder="Enter your gateway admin key"
+                                required
+                            />
+                        </label>
+                        <label class="check">
+                            <input id="login-remember" type="checkbox" checked />
+                            <span>Remember this key in this browser</span>
+                        </label>
+                        <p
+                            id="login-error"
+                            class="form-error"
+                            role="alert"
+                            hidden
+                        ></p>
+                        <button
+                            id="login-submit"
+                            class="btn primary wide"
+                            type="submit"
+                        >
+                            Sign in
+                        </button>
+                    </form>
+                    <p class="hint">
+                        Use <code>MUSE_ADMIN_KEY</code>. If it is unset, use the first gateway API key.
+                    </p>
+                </div>
+            </section>
+        </main>
+
+        <main id="app-view" class="app-shell" hidden>
+            <aside class="sidebar" aria-label="Dashboard navigation">
+                <div class="brand-row">
+                    <div class="brand-mark" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 26 26" fill="currentColor"><path d="M1 21 7 5h5L6 21zm7 0 6-16h5l-6 16zm7 0 5-13 5 13z"/></svg></div>
+                    <span class="brand-name">Muse Gateway</span>
+                </div>
+                <nav class="tabs" role="tablist" aria-label="Dashboard sections">
+                    <button class="tab-btn" id="tab-overview" type="button" role="tab"
+                        data-tab="overview" aria-controls="view-overview" aria-selected="true">
+                        <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg> Overview
+                    </button>
+                    <button class="tab-btn" id="tab-accounts" type="button" role="tab"
+                        data-tab="accounts" aria-controls="view-accounts" aria-selected="false" tabindex="-1">
+                        <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 20v-1a7 5 0 0 1 14 0v1M17 5a3.5 3.5 0 0 1 0 7m1 3q4 1 4 5"/></svg> Accounts
+                    </button>
+                    <button class="tab-btn" id="tab-logs" type="button" role="tab"
+                        data-tab="logs" aria-controls="view-logs" aria-selected="false" tabindex="-1">
+                        <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h1m4 0h13M3 12h1m4 0h13M3 18h1m4 0h13"/></svg> Request logs
+                    </button>
+                    <button class="tab-btn" id="tab-sandbox" type="button" role="tab"
+                        data-tab="sandbox" aria-controls="view-sandbox" aria-selected="false" tabindex="-1">
+                        <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h8l2 3h10v12H2zM2 11h20"/></svg> Sandbox
+                    </button>
+                    <button class="tab-btn" id="tab-spaces" type="button" role="tab"
+                        data-tab="spaces" aria-controls="view-spaces" aria-selected="false" tabindex="-1">
+                        <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg> Spaces
+                    </button>
+                </nav>
+                <button id="logout-btn" class="btn ghost" type="button"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5"/></svg> Sign out</button>
+            </aside>
+
+            <div class="workspace">
+                <header class="topbar">
+                    <span id="gateway-status" class="gateway-status" role="status">Loading status...</span>
+                    <div class="top-actions">
+                        <button id="refresh-btn" class="btn ghost" type="button">Refresh</button>
+                        <button id="add-open-btn" class="btn primary" type="button">+ Add account</button>
+                    </div>
+                </header>
+                <div class="page-head">
+                    <h1 id="page-title">Gateway overview</h1>
+                    <p id="page-description" class="muted">Monitor account connections and gateway usage.</p>
+                </div>
+
+                <div class="content">
+                    <section
+                        id="view-accounts"
+                        class="view-panel"
+                        role="tabpanel"
+                        aria-labelledby="tab-accounts"
+                        hidden
+                    >
+                        <div class="panel">
+                            <div class="panel-head">
+                                <div>
+                                    <h2>Accounts</h2>
+                                    <p id="accounts-meta" class="muted small">
+                                        Loading accounts...
+                                    </p>
+                                </div>
+                                <span
+                                    class="auto-note"
+                                    title="Quota loads automatically when you open this tab or change pages"
+                                    >Automatic quota checks</span
+                                >
+                            </div>
+
+                            <div class="toolbar" aria-label="Filter accounts">
+                                <label class="toolbar-search">
+                                    <span class="sr-only">Search accounts</span>
+                                    <input
+                                        id="account-search"
+                                        type="search"
+                                        autocomplete="off"
+                                        placeholder="Search by label or account ID..."
+                                    />
+                                </label>
+                                <label class="toolbar-select">
+                                    <span class="sr-only">Filter account status</span>
+                                    <select id="account-filter">
+                                        <option value="all">All statuses</option>
+                                        <option value="active">Active</option>
+                                        <option value="inactive">Disabled</option>
+                                        <option value="connected">Connected</option>
+                                        <option value="error">
+                                            Error / cooldown
+                                        </option>
+                                    </select>
+                                </label>
+                                <label class="toolbar-select">
+                                    <span class="sr-only">Accounts per page</span>
+                                    <select id="account-page-size">
+                                        <option value="10">10 / page</option>
+                                        <option value="25">25 / page</option>
+                                        <option value="50">50 / page</option>
+                                    </select>
+                                </label>
+                                <button
+                                    id="quota-refresh-btn"
+                                    class="btn ghost"
+                                    type="button"
+                                    title="Refresh quota for the accounts on this page"
+                                >
+                                    Refresh quota
+                                </button>
+                            </div>
+
+                            <div class="table-wrap" role="region" aria-label="Muse accounts table" tabindex="0">
+                                <table class="data-table accounts-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Account</th>
+                                            <th scope="col">Cookie</th>
+                                            <th scope="col">Quota</th>
+                                            <th scope="col">Pool status</th>
+                                            <th scope="col">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="accounts-body"></tbody>
+                                </table>
+                            </div>
+
+                            <div id="accounts-footer" class="pager" hidden>
+                                <p id="accounts-page-info" class="muted small"></p>
+                                <div class="pager-buttons">
+                                    <button
+                                        id="accounts-prev"
+                                        class="btn ghost small-btn"
+                                        type="button"
+                                    >
+                                        Previous
+                                    </button>
+                                    <span
+                                        id="accounts-page-num"
+                                        class="page-num"
+                                    ></span>
+                                    <button
+                                        id="accounts-next"
+                                        class="btn ghost small-btn"
+                                        type="button"
+                                    >
+                                        Next
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div id="accounts-empty" class="empty-state" hidden>
+                                <h3 id="accounts-empty-title">No accounts yet</h3>
+                                <p id="accounts-empty-note" class="muted">
+                                    Add a Muse account to start using the gateway.
+                                </p>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section
+                        id="view-overview"
+                        class="view-panel"
+                        role="tabpanel"
+                        aria-labelledby="tab-overview"
+                    >
+                        <div class="overview">
+                            <section class="panel activity-panel" aria-labelledby="activity-title">
+                                <div class="panel-head">
+                                    <h2 id="activity-title">Request activity</h2>
+                                    <div class="toolbar activity-controls">
+                                        <select id="overview-range" aria-label="Overview time range">
+                                            <option value="24h">Last 24 hours</option>
+                                            <option value="7d">Last 7 days</option>
+                                            <option value="30d">Last 30 days</option>
+                                            <option value="all">All time</option>
+                                        </select>
+                                        <button class="btn ghost small-btn" type="button" data-open-tab="logs">View logs</button>
+                                    </div>
+                                </div>
+                                <div class="activity-totals">
+                                    <div>
+                                        <p id="stat-requests" class="stat-value">&ndash;</p>
+                                        <p class="stat-label">Requests</p>
+                                    </div>
+                                    <div>
+                                        <p id="stat-errors" class="stat-value error-value">&ndash;</p>
+                                        <p class="stat-label">Failed requests</p>
+                                    </div>
+                                </div>
+                                <div id="activity-bars" class="activity-bars" role="group" aria-label="Requests over the selected period"></div>
+                                <div id="activity-axis" class="activity-axis" aria-hidden="true"></div>
+                                <div class="activity-footer muted small">
+                                    <span id="activity-note">Waiting for request logs</span>
+                                    <span id="stat-tokens"></span>
+                                </div>
+                            </section>
+                            <section class="panel pool-panel" aria-labelledby="pool-title">
+                                <div class="panel-head">
+                                    <div>
+                                        <h2 id="pool-title">Account connections</h2>
+                                        <p class="muted small">Connected share of enabled accounts</p>
+                                    </div>
+                                </div>
+                                <div class="connection">
+                                    <svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke-width="8">
+                                        <circle cx="50" cy="50" r="44" stroke="var(--line-soft)"/>
+                                        <circle id="connection-ring" cx="50" cy="50" r="44" pathLength="100" stroke-dasharray="0 100" stroke="currentColor" transform="rotate(-90 50 50)"/>
+                                    </svg>
+                                    <strong id="connection-rate">–</strong>
+                                </div>
+                                <dl class="pool-summary">
+                                    <div><dt class="connected-label">Connected</dt><dd id="stat-connected">&ndash;</dd></div>
+                                    <div><dt>Active</dt><dd id="stat-enabled">&ndash;</dd></div>
+                                    <div><dt>Total accounts</dt><dd id="stat-accounts">&ndash;</dd></div>
+                                </dl>
+                                <p id="stat-accounts-note" class="muted small"></p>
+                                <button class="btn pool-link" type="button" data-open-tab="accounts">Manage accounts <span aria-hidden="true">&rarr;</span></button>
+                            </section>
+                        </div>
+
+                        <div class="breakdown-grid">
+                            <section
+                                class="panel"
+                                aria-labelledby="overview-accounts-title"
+                            >
+                                <div class="panel-head">
+                                    <div>
+                                        <h2 id="overview-accounts-title">
+                                            Usage by account
+                                        </h2>
+                                    </div>
+                                </div>
+                                <div class="table-wrap">
+                                    <table class="data-table">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Account</th>
+                                                <th scope="col">Requests</th>
+                                                <th scope="col">Errors</th>
+                                                <th scope="col">Prompt</th>
+                                                <th scope="col">Completion</th>
+                                                <th scope="col">Images</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="overview-accounts-body"></tbody>
+                                    </table>
+                                </div>
+                            </section>
+                            <section
+                                class="panel"
+                                aria-labelledby="overview-models-title"
+                            >
+                                <div class="panel-head">
+                                    <div>
+                                        <h2 id="overview-models-title">
+                                            Usage by model
+                                        </h2>
+                                    </div>
+                                </div>
+                                <div class="table-wrap">
+                                    <table class="data-table">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Model</th>
+                                                <th scope="col">Requests</th>
+                                                <th scope="col">Errors</th>
+                                                <th scope="col">Prompt</th>
+                                                <th scope="col">Completion</th>
+                                                <th scope="col">Images</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="overview-models-body"></tbody>
+                                    </table>
+                                </div>
+                            </section>
+                        </div>
+                    </section>
+
+                    <section
+                        id="view-logs"
+                        class="view-panel"
+                        role="tabpanel"
+                        aria-labelledby="tab-logs"
+                        hidden
+                    >
+                        <div class="panel">
+                            <div class="panel-head">
+                                <div>
+                                    <h2>Request logs</h2>
+                                    <p id="logs-meta" class="muted small">
+                                        Loading logs...
+                                    </p>
+                                </div>
+                                <span
+                                    id="logs-storage"
+                                    class="auto-note"
+                                    title="Request logs are saved to JSONL and restored when the gateway restarts"
+                                    >Saved to disk</span
+                                >
+                            </div>
+                            <div class="toolbar" aria-label="Filter request logs">
+                                <label class="toolbar-search">
+                                    <span class="sr-only">Search logs</span>
+                                    <input
+                                        id="log-search"
+                                        type="search"
+                                        autocomplete="off"
+                                        placeholder="Search by model, account, path, or error..."
+                                    />
+                                </label>
+                                <label class="toolbar-select">
+                                    <span class="sr-only">Filter status HTTP</span>
+                                    <select id="log-filter">
+                                        <option value="all">All statuses</option>
+                                        <option value="errors">Failed requests</option>
+                                        <option value="2xx">2xx</option>
+                                        <option value="4xx">4xx</option>
+                                        <option value="5xx">5xx</option>
+                                    </select>
+                                </label>
+                                <label class="toolbar-select">
+                                    <span class="sr-only">Logs per page</span>
+                                    <select id="log-page-size">
+                                        <option value="25">25 / page</option>
+                                        <option value="50">50 / page</option>
+                                        <option value="100">100 / page</option>
+                                    </select>
+                                </label>
+                            </div>
+
+                            <div class="table-wrap" role="region" aria-label="Request logs table" tabindex="0">
+                                <table class="data-table logs-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Time</th>
+                                            <th scope="col">Request</th>
+                                            <th scope="col">Model</th>
+                                            <th scope="col">Status</th>
+                                            <th scope="col">Account</th>
+                                            <th scope="col">Duration</th>
+                                            <th scope="col">Token in/out</th>
+                                            <th scope="col">Mode</th>
+                                            <th scope="col">Session</th>
+                                            <th scope="col">Error</th>
+                                            <th scope="col">Detail</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="logs-body"></tbody>
+                                </table>
+                            </div>
+
+                            <div id="logs-footer" class="pager" hidden>
+                                <p id="logs-page-info" class="muted small"></p>
+                                <div class="pager-buttons">
+                                    <button
+                                        id="logs-prev"
+                                        class="btn ghost small-btn"
+                                        type="button"
+                                    >
+                                        Previous
+                                    </button>
+                                    <span
+                                        id="logs-page-num"
+                                        class="page-num"
+                                    ></span>
+                                    <button
+                                        id="logs-next"
+                                        class="btn ghost small-btn"
+                                        type="button"
+                                    >
+                                        Next
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                    <section id="view-sandbox" class="view-panel" role="tabpanel"
+                        aria-labelledby="tab-sandbox" hidden>
+                        <div class="panel sandbox-panel">
+                            <div class="toolbar sandbox-toolbar">
+                                <label class="toolbar-select">
+                                    Muse account
+                                    <select id="sandbox-account" disabled></select>
+                                </label>
+                                <label class="toolbar-search">
+                                    Filter by name
+                                    <input id="sandbox-filter" type="search" placeholder="Search this folder" disabled />
+                                </label>
+                            </div>
+                            <form id="sandbox-search-form" class="sandbox-search" novalidate>
+                                <label class="toolbar-search sandbox-search-field">
+                                    Search file contents
+                                    <input id="sandbox-search-query" type="search" maxlength="200"
+                                        placeholder="Find text in workspace files" disabled />
+                                </label>
+                                <button id="sandbox-search-submit" class="btn secondary small-btn" type="submit" disabled>
+                                    Search contents
+                                </button>
+                                <button id="sandbox-search-clear" class="btn ghost small-btn" type="button" hidden>
+                                    Clear
+                                </button>
+                            </form>
+                            <div id="sandbox-search-panel" class="sandbox-search-panel" hidden>
+                                <p id="sandbox-search-status" class="sandbox-status muted small" role="status"></p>
+                                <p id="sandbox-search-error" class="error" role="alert" hidden></p>
+                                <ul id="sandbox-search-results" class="sandbox-search-results"
+                                    aria-label="Search results"></ul>
+                            </div>
+                            <div class="sandbox-location">
+                                <nav id="sandbox-path" class="sandbox-path" aria-label="Sandbox path"></nav>
+                                <button id="sandbox-reload" class="btn ghost small-btn" type="button" disabled>Reload folder</button>
+                            </div>
+                            <p id="sandbox-error" class="error" role="alert" hidden></p>
+                            <ul id="sandbox-entries" class="sandbox-entries" aria-label="Folder contents"></ul>
+                            <p id="sandbox-status" class="sandbox-status muted small" role="status"></p>
+                        </div>
+                    </section>
+                    <section id="view-spaces" class="view-panel" role="tabpanel"
+                        aria-labelledby="tab-spaces" hidden>
+                        <div class="panel spaces-panel">
+                            <div class="panel-head">
+                                <div>
+                                    <h2>Space actions</h2>
+                                    <p class="muted small">
+                                        Invoke a local Space server action through Noise. Web search uses
+                                        <code>POST /v1/tools/web-search</code>.
+                                    </p>
+                                </div>
+                            </div>
+                            <form id="spaces-form" class="spaces-form" novalidate>
+                                <label class="field">
+                                    <span>Muse account</span>
+                                    <select id="spaces-account"></select>
+                                </label>
+                                <label class="field">
+                                    <span>Space slug</span>
+                                    <input id="spaces-slug" type="text" maxlength="128" autocomplete="off"
+                                        placeholder="recon-action-test" required />
+                                </label>
+                                <label class="field">
+                                    <span>Action</span>
+                                    <input id="spaces-action" type="text" maxlength="128" autocomplete="off"
+                                        placeholder="webSearch" required />
+                                </label>
+                                <label class="field spaces-args">
+                                    <span>Arguments (JSON)</span>
+                                    <textarea id="spaces-args" rows="5" spellcheck="false"
+                                        autocomplete="off">{"query":"Meta Muse"}</textarea>
+                                </label>
+                                <div class="spaces-buttons">
+                                    <button id="spaces-run" class="btn primary" type="submit">Run action</button>
+                                    <button id="spaces-ledger" class="btn ghost" type="button">Load ledger</button>
+                                </div>
+                            </form>
+                            <p id="spaces-error" class="error" role="alert" hidden></p>
+                            <pre id="spaces-output" class="spaces-output" aria-live="polite" hidden></pre>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </main>
+
+        <dialog
+            id="add-dialog"
+            class="modal modal-wide"
+            aria-labelledby="add-title"
+        >
+            <div class="modal-head">
+                <div>
+                    <h2 id="add-title">Add account</h2>
+                    <p class="muted small">
+                        Cookies are stored on the gateway and hidden after saving.
+                    </p>
+                </div>
+                <button
+                    id="add-close"
+                    class="btn ghost small-btn"
+                    type="button"
+                >
+                    Close
+                </button>
+            </div>
+            <div class="add-grid">
+                <form id="add-form" class="stack" novalidate>
+                    <h3>Add a single account</h3>
+                    <label class="field">
+                        <span>Label <em>(optional)</em></span>
+                        <input
+                            id="add-label"
+                            name="label"
+                            type="text"
+                            maxlength="80"
+                            autocomplete="off"
+                            placeholder="Example: Primary Muse account"
+                        />
+                    </label>
+                    <label class="field">
+                        <span>Cookie muse.ai</span>
+                        <textarea
+                            id="add-cookie"
+                            name="cookie"
+                            rows="8"
+                            spellcheck="false"
+                            autocomplete="off"
+                            placeholder="Cookie: hatch_sess=...; hatch_vml=...; hatch_gw=...;"
+                            required
+                        ></textarea>
+                    </label>
+                    <label class="check">
+                        <input id="add-verify" type="checkbox" checked />
+                        <span>Verify the Muse connection before saving</span>
+                    </label>
+                    <p
+                        id="add-error"
+                        class="form-error"
+                        role="alert"
+                        hidden
+                    ></p>
+                    <button
+                        id="add-submit"
+                        class="btn primary wide"
+                        type="submit"
+                    >
+                        Add account
+                    </button>
+                </form>
+                <form id="bulk-form" class="stack" novalidate>
+                    <h3>Bulk import</h3>
+                    <p class="muted small">
+                        Enter up to 50 accounts, one per line. Use <code>label | cookie</code> or omit the label to assign one automatically. Blank lines and <code>#</code> comments are ignored.
+                    </p>
+                    <label class="field">
+                        <span>Accounts</span>
+                        <textarea
+                            id="bulk-input"
+                            name="bulk"
+                            rows="8"
+                            spellcheck="false"
+                            autocomplete="off"
+                            placeholder="Backup 1 | hatch_sess=...; hatch_vml=..."
+                            required
+                        ></textarea>
+                    </label>
+                    <label class="check">
+                        <input id="bulk-verify" type="checkbox" />
+                        <span>Verify each connection (slower)</span>
+                    </label>
+                    <p
+                        id="bulk-result"
+                        class="form-note"
+                        role="status"
+                        hidden
+                    ></p>
+                    <button
+                        id="bulk-submit"
+                        class="btn secondary wide"
+                        type="submit"
+                    >
+                        Import accounts
+                    </button>
+                </form>
+            </div>
+            <p class="hint">
+                Include <code>hatch_sess</code>. <code>hatch_vml</code> and <code>hatch_gw</code> are optional. Dashboard accounts are stored in <code>data/accounts.json</code>.
+            </p>
+        </dialog>
+
+        <dialog id="edit-dialog" class="modal" aria-labelledby="edit-title">
+            <form id="edit-form" class="stack" novalidate>
+                <div class="modal-head">
+                    <div>
+                        <h2 id="edit-title">Edit account</h2>
+                        <p id="edit-subtitle" class="muted small"></p>
+                    </div>
+                    <button
+                        id="edit-close"
+                        class="btn ghost small-btn"
+                        type="button"
+                    >
+                        Close
+                    </button>
+                </div>
+                <input id="edit-id" type="hidden" />
+                <label class="field">
+                    <span>Label</span>
+                    <input
+                        id="edit-label"
+                        type="text"
+                        maxlength="80"
+                        autocomplete="off"
+                        required
+                    />
+                </label>
+                <label class="check">
+                    <input id="edit-enabled" type="checkbox" />
+                    <span>Enabled</span>
+                </label>
+                <label class="field">
+                    <span>Replace cookie <em>(optional)</em></span>
+                    <textarea
+                        id="edit-cookie"
+                        rows="6"
+                        spellcheck="false"
+                        autocomplete="off"
+                        placeholder="Leave empty to keep the current cookie"
+                    ></textarea>
+                </label>
+                <label class="check">
+                    <input id="edit-verify" type="checkbox" checked />
+                    <span>Verify the new cookie before saving</span>
+                </label>
+                <p id="edit-error" class="form-error" role="alert" hidden></p>
+                <div class="modal-actions">
+                    <button id="edit-cancel" class="btn ghost" type="button">
+                        Cancel
+                    </button>
+                    <button id="edit-save" class="btn primary" type="submit">
+                        Save changes
+                    </button>
+                </div>
+            </form>
+        </dialog>
+
+        <dialog
+            id="log-detail-dialog"
+            class="modal modal-wide"
+            aria-labelledby="log-detail-title"
+        >
+            <div class="modal-head">
+                <div>
+                    <h2 id="log-detail-title">Request details</h2>
+                    <p id="log-detail-subtitle" class="muted small"></p>
+                </div>
+                <button
+                    id="log-detail-close"
+                    class="btn ghost small-btn"
+                    type="button"
+                >
+                    Close
+                </button>
+            </div>
+            <div id="log-detail-body" class="log-detail-grid"></div>
+        </dialog>
+
+        <dialog id="sandbox-preview-dialog" class="modal modal-wide" aria-labelledby="sandbox-preview-title">
+            <div class="modal-head">
+                <div class="sandbox-preview-heading">
+                    <h2 id="sandbox-preview-title"></h2>
+                    <p id="sandbox-preview-meta" class="muted small" role="status"></p>
+                </div>
+                <button id="sandbox-preview-close" class="btn ghost small-btn" type="button">Close</button>
+            </div>
+            <p id="sandbox-preview-error" class="error" role="alert" hidden></p>
+            <pre id="sandbox-preview-text" class="log-detail-pre sandbox-preview" aria-label="File contents" tabindex="0" hidden></pre>
+        </dialog>
+
+        <script type="module" src="/dashboard/app.js"></script>
+    </body>
+</html>

@@ -1,0 +1,27 @@
+export const state = {
+    key: "",
+    accounts: [],
+    storage: null,
+    status: null,
+    summary: null,
+    stats: null,
+    requests: [],
+    requestsStorage: null,
+    loading: false,
+    timer: null,
+    activeTab: "overview",
+    accountsView: {
+        query: "",
+        filter: "all",
+        page: 1,
+        pageSize: 10,
+    },
+    logsView: {
+        query: "",
+        filter: "all",
+        page: 1,
+        pageSize: 25,
+    },
+    quotas: new Map(),
+    editing: null,
+};

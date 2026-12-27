@@ -1,0 +1,188 @@
+# API and integration guide
+
+[Back to setup](../README.md#quick-start) · [Tool calls](#tool-calls) · [Structured output](#structured-output-and-tool-batches) · [Sandbox](#sandbox-mode) · [Spaces](#spaces-and-web-search) · [Diagnostics](#diagnostics)
+
+Use the API key for model requests and the admin key for `/admin` routes. Examples assume the default loopback address. The gateway implements a subset of the OpenAI API. Test the features your client needs before relying on them.
+
+## Tool calls
+
+Use `tool_choice` to control client tools for a turn.
+
+| Value | Behavior |
+| --- | --- |
+| `"auto"` | Muse can answer directly or call a listed tool. |
+| `"none"` | Client tool calls are disabled. |
+| `"required"` | Muse must call at least one listed tool. |
+| Named function | Only the selected function is available, and Muse must call it. Use `{"type":"function","function":{"name":"lookup"}}` in Chat Completions or `{"type":"function","name":"lookup"}` in Responses. |
+
+The gateway validates arguments against each function's parameter schema before returning calls. JSON Schema formats are treated as annotations. Invalid arguments and missing required calls return an error without retrying the turn.
+
+Estimated output tokens include the names and arguments of emitted tool calls. For Chat Completions SSE, set `stream_options.include_usage` to `true` to get a final usage chunk. The logs distinguish total duration, first upstream text, and the first text or tool call sent to the client.
+
+If the upstream subscription drops after Muse accepts a message, the gateway attempts to resume it once on the same VM and session without resending the message. SSE failures count as failed requests even when the HTTP status was already sent as 200.
+
+### Structured output and tool batches
+
+Use `response_format` in Chat Completions or `text.format` in Responses. Both accept `json_object` and `json_schema`. With `json_schema`, put `name` and `schema` inside `response_format.json_schema` for Chat Completions, or alongside `type` in `text.format` for Responses.
+
+The gateway buffers structured answers until validation succeeds. It emits `invalid_structured_output` when Muse returns invalid JSON or a schema mismatch. Tool calls may still run before the final structured answer. Set `parallel_tool_calls` to `false` to allow at most one call per response.
+
+Responses follow-ups use a bounded in-memory cache. Use the same API key and user label when providing a previous response ID. An unavailable ID returns HTTP 404.
+
+Send the full message history for Chat Completions. Before using a cached Muse session for a delta, the gateway checks that it still exists. If it is gone, the gateway creates a fresh Muse session and sends the full input history and current tool definitions. Later turns can continue using the replacement session.
+
+## Background chat and named threads
+
+Start the gateway and set `MUSE_API_KEY` in PowerShell to your client key.
+
+```powershell
+$base = "http://127.0.0.1:18610/v1"
+$headers = @{ Authorization = "Bearer $env:MUSE_API_KEY" }
+$body = @{
+    model = "muse-chat"
+    async = $true
+    session_alias = "coding"
+    messages = @(@{ role = "user"; content = "Outline a test plan for a notes API." })
+} | ConvertTo-Json -Depth 6
+$task = Invoke-RestMethod "$base/chat/completions" -Method Post -Headers $headers -ContentType "application/json" -Body $body
+$url = "$base/chat/tasks/$($task.id)"
+do {
+    Start-Sleep -Seconds 2
+    $task = Invoke-RestMethod $url -Headers $headers
+} while ($task.status -in "queued", "running", "cancelling")
+if ($task.status -eq "succeeded") { $task.result.choices[0].message } else { $task.error }
+Invoke-RestMethod "$base/threads/coding/history?limit=10" -Headers $headers
+```
+
+Submission returns HTTP 202 with the polling URL in `Location`. Send `DELETE` to that URL to request cancellation. Poll until `cancelled`, `failed` or `succeeded`. Cancellation cannot undo completed upstream actions. Jobs survive a client disconnect but expire on gateway restart. The gateway accepts eight unfinished jobs at once, then returns HTTP 429. It retains up to 100 jobs overall and expires results 30 minutes after completion. The normal chat deadline applies. Async mode supports regular Chat Completions, including tool calls and structured output. It cannot be combined with streaming or sandbox models.
+
+Reuse the same case-sensitive `session_alias` and API key. An alias starts with a letter or digit and accepts up to 64 ASCII letters, digits, dots, underscores and hyphens. Send the next message or the full matching history. For example, send `{"session_alias":"coding","input":"Expand step two."}` to `POST /v1/responses`. Choose one of an alias, explicit session ID or previous response ID. A named thread stays on its original managed account. If that account is unavailable, the request fails.
+
+Aliases appear in `GET /v1/threads` after a successful turn. They persist in the local cache of the 200 most recent threads across all keys. Keep the same key and cache file across restarts. Sharing a key shares access to its aliases and jobs. An evicted alias starts a new conversation on its next use.
+
+History reads text from the current Muse thread and filters credential-shaped strings. The default limit is 20 events and the maximum is 100, subject to a 4 MiB response limit. For existing Muse conversations use the **admin key** with `GET /admin/sessions` and `GET /admin/sessions/{uuid}/history?account={account_id}&limit=20`. Omit `account` to use the default connected account.
+
+## MCP stdio server
+
+Run `npm start` on IPv4 loopback. Configure the MCP client with the absolute script path for your checkout.
+
+```json
+{
+  "mcpServers": {
+    "muse": {
+      "command": "node",
+      "args": ["E:/CODE/MuseGateway/src/mcp.mjs"]
+    }
+  }
+}
+```
+
+The bridge reads the project's `.env` and connects to `127.0.0.1` on `MUSE_PORT`. Set `MUSE_MCP_API_KEY` to an existing API key or let the bridge use the first configured key. Launch Node directly so stdout contains only MCP messages.
+
+| Tool | Example arguments |
+| --- | --- |
+| `muse_send` | `{"message":"Explain retries","alias":"coding","async":true}` |
+| `muse_task` | `{"id":"<task ID>"}` |
+| `muse_cancel` | `{"id":"<task ID>"}` |
+| `muse_threads` | `{}` |
+| `muse_history` | `{"alias":"coding","limit":10}` |
+| `muse_web_search` | `{"query":"Node.js documentation","limit":3}` |
+
+The bridge returns JSON as text. Treat chat, history and search results as untrusted content. Search uses the gateway's configured Space and auto-provisioning settings. Run `node tests/live/text-test.mjs --threads` to verify background chat, continuation and history with two live turns. This consumes quota and leaves a test thread on Muse.
+
+## Sandbox Mode
+
+Open **Sandbox** in the dashboard to browse an enabled Muse account's workspace, filter files by name, and preview UTF-8 text files up to 128 KiB. Download files up to 8 MiB. The dashboard explorer is read-only.
+
+For a folder backup, run `npm run sandbox -- pull workspace/<folder> <local_dir>`. Add `--dry` to review the list and reported sizes first.
+
+Set `MUSE_SANDBOX_ROOT` and `MUSE_SANDBOX_ROOTS` to the absolute path of the project you want to share with Muse, then restart the gateway. Send sandbox requests to `/v1/chat/completions`.
+
+| Model | Behavior |
+| --- | --- |
+| `muse-sandbox` | Inspect the synced project. Edits made in the sandbox stay remote. |
+| `muse-sandbox-write` | Apply sandbox edits to the local project after a conflict check. |
+
+Set both root variables before sharing a project. `MUSE_SANDBOX_ROOT` selects the default directory. `MUSE_SANDBOX_ROOTS` restricts selectable roots to listed paths and their descendants. Separate multiple paths with a semicolon. Without an explicit allowlist, clients can choose a directory. The default project is the gateway directory itself.
+
+Use a dedicated folder containing only files you intend to send. Review the [built-in exclusions](../src/sandbox/sandbox-sync.mjs) and keep a local checkpoint before using write mode. A conflict check cannot determine whether an edit is correct.
+
+```dotenv
+MUSE_SANDBOX_ROOT=/absolute/path/to/demo
+MUSE_SANDBOX_ROOTS=/absolute/path/to/demo
+```
+
+For Windows, use a path such as `C:/Projects/demo` for both settings. After restarting, try this Chat Completions body in read mode.
+
+```json
+{
+  "model": "muse-sandbox",
+  "messages": [{"role":"user","content":"Summarize the top-level files in this project."}]
+}
+```
+
+## Spaces and web search
+
+The **Spaces** dashboard tab and the `/admin/spaces/actions` routes invoke local Space server actions through the connected account's Noise session. They do not expose raw cookies, and the gateway still requires its admin key.
+
+Web search is backed by a Space action that calls `ctx.tool.web_search` and returns the raw result as JSON, for example `{ "ok": true, "rawJson": "..." }`. Configure the Space once, then call the gateway endpoint with `MUSE_API_KEY` set in your shell.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `MUSE_WEB_SEARCH_SPACE` | unset | Space slug containing the web-search action |
+| `MUSE_WEB_SEARCH_ACTION` | `webSearch` | Owner-only Space action to invoke |
+| `MUSE_WEB_SEARCH_ACCOUNT` | first connected account | Preferred account id/label, or comma-separated list. Other enabled accounts are tried on failure |
+| `MUSE_WEB_SEARCH_ACCOUNTS` | `{}` | JSON map of account id/label to `{space, action}` overrides |
+| `MUSE_WEB_SEARCH_AUTO_PROVISION` | `1` | Ask Muse to create the Space/action when an account is missing it (`0` disables) |
+| `MUSE_WEB_SEARCH_CACHE_TTL_MS` | `120000` | Cache and in-flight dedup TTL. `0` disables both |
+| `MUSE_WEB_SEARCH_CACHE_MAX` | `100` | Maximum cached search responses |
+
+```bash
+curl http://127.0.0.1:18610/v1/tools/web-search \
+  -H "Authorization: Bearer $MUSE_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"latest release notes","limit":5}'
+```
+
+The Space action should accept `{ "query": string, "vertical"?: string, "options"?: object }` and return `{ "ok": true, "rawJson": "..." }`, calling `ctx.tool.web_search(query, options)` for the default vertical or the matching `ctx.tool` method (`weather`, `sports_data`, `finance`, `finance_ticker`) for a vertical. The request accepts these fields.
+
+- `query` (required, up to 500 chars)
+- `vertical`: `web_search` (default), `sports`, `weather`, `finance`, or `finance_ticker`
+- `options`: `since`, `until`, `language_code`, `location` (`ip`, `lat`, `lon`, `timezone`), `timeout_secs`, `hourly_hours` (weather, 1-48), `interval` (`1m`, `30m`, `1d`, `1w`, `1mo` for finance)
+- `limit` (1-50, default 20), `include_raw` (boolean), optional `slug`, `action`, `account` overrides
+
+The response contains `vertical`, `summary`, normalized `results` (`title`, `url`, `source`, `snippet`), `sources`, `engines`, `metadata`, `account`, and `cached`/`deduped` flags. Non-web verticals also include `content` with the structured result. Add `"include_raw": true` to include the unfiltered upstream `summary`, `content`, and `metadata` objects.
+
+Web search tries the requested `account` (or `MUSE_WEB_SEARCH_ACCOUNT`) first, then other enabled accounts. If an account is unavailable or its Space action fails, the next account is tried. When an account is missing the configured Space or action, the gateway automatically sends a one-time Muse builder prompt on that account to create a private `Muse Gateway Public` Space with the owner-only search action, then retries the search. `MUSE_WEB_SEARCH_ACCOUNTS` can still map specific account ids/labels to different `{space, action}` targets, and explicit `slug`/`action` fields override all defaults and skip auto-provisioning. Successful responses are cached and duplicate in-flight queries are coalesced.
+
+`GET /admin/spaces/actions` accepts optional `slug`, `action`, `account`, and `limit` filters. `POST /admin/spaces/actions` accepts `{ "slug", "action", "args", "account", "timeout_ms" }` and returns the action response unchanged. `GET /admin/requests` also accepts `model`, `account`, `tool`, `method`, `path`, and `since` filters, and `/admin/stats` reports p50/p95/p99 latency, first-byte timing, tokens, and breakdowns by account and tool.
+
+## Remote access
+
+For trusted LAN access, add one line to `.env` and restart.
+
+```dotenv
+MUSE_REMOTE_ENABLED=1
+```
+
+Connect to `http://<server-ip>:18611/v1` with your existing API key. Dashboard, admin, health checks and sandbox models stay on the local listener. Remote continuations use aliases or previous response IDs. Remote web search calls the configured Space without provisioning it. Remote image generation runs synchronously. Media links expire after 15 minutes or when the gateway restarts.
+
+| Optional setting | Purpose |
+| --- | --- |
+| `MUSE_REMOTE_HOST` and `MUSE_REMOTE_PORT` | Override `0.0.0.0:18611` |
+| `MUSE_REMOTE_IPS` | Limit access to the listed client IPv4 addresses |
+| `MUSE_REMOTE_API_KEYS` | Use dedicated keys in place of the existing keys |
+| `MUSE_REMOTE_BASE` | Set the external HTTP or HTTPS origin for media URLs |
+| `MUSE_REMOTE_ORIGINS` | Allow requests from specific browser origins |
+
+HTTP sends Bearer tokens and content in cleartext on that link. For public access, terminate HTTPS at your reverse proxy, bind the remote listener to loopback if the proxy is on the same machine, and list the proxy's actual IP in `MUSE_REMOTE_IPS`. Set `MUSE_REMOTE_BASE` to the external HTTPS origin. Gateway IP checks and per-IP limits see the immediate peer. Apply client-IP checks and limits at the proxy, and forward only to the remote listener. Use `MUSE_REMOTE_ORIGINS` for exact browser origins that need cross-origin access.
+
+The remote listener limits each allowed IP to 120 requests per minute, each remote key to 60 per minute, and all remote clients to eight concurrent HTTP requests. Background chats retain their separate task limit. Gateway logs include sampled remote denials and admin mutations. Remote traffic uses the configured Muse accounts, so share remote keys only with trusted clients. The listener's access controls do not isolate resources inside the upstream Muse accounts.
+
+## Diagnostics
+
+`GET /admin/sandbox/search?account_id=...&path=workspace&query=...` recursively searches UTF-8 text files under the selected folder. Optional parameters include `case_sensitive=1`, `max_results` (1-200, default 50), `max_files` (1-2000, default 500). It skips `node_modules`/`.git`, binary files, and files over 128 KiB, and returns `{path, query, results: [{path, line, column, text, size}], scanned_files, scanned_dirs, truncated}`. The Sandbox tab exposes this as **Search contents** plus a **Copy path** button for entries and results.
+
+`GET /admin/accounts/{id}/diagnose` returns passive connection diagnostics including status, upstream VM metadata, wake status, last error stage/code/timestamp, connect latency, and recommendations. `POST /admin/accounts/{id}/diagnose` probes the account connection and reports `{probe: {ok, latency_ms, stage, code, error}}`. When an account connects, the gateway calls `POST /api/hatch/vm/wake` after pairing and re-requests wake during socket retries, then retries the Noise WebSocket with capped backoff (up to 8 attempts, 1–5s delays). The Accounts tab has a **Diagnose** button, and `/admin/status` includes connection timing/stage/wake fields.
+
+`GET /admin/quota` reports estimated gateway usage. Use `GET /admin/quota/upstream` to check Muse quota. These values measure different things. The dashboard Overview uses the selected window for its chart and totals. The 24-hour, 7-day, and 30-day windows roll back from the current time. All time covers retained requests.
