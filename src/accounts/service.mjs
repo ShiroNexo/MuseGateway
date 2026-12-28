@@ -11,6 +11,7 @@ import { AccountStore, normalizeCookie, normalizeLabel } from "./accounts.mjs";
 import { loadLegacyAccounts } from "./legacy-accounts.mjs";
 import { Pool, Account } from "./pool.mjs";
 import { httpError } from "../api/http.mjs";
+import { proxyFetch } from "../net/proxy.mjs";
 
 const QUOTA_ACTION_ID =
     process.env.MUSE_QUOTA_ACTION_ID ??
@@ -21,7 +22,7 @@ const QUOTA_BODY = '["$@1","$undefined",null]';
 
 async function quotaRequest(account, body) {
     if (!account?.cookie) throw Error("no account cookie");
-    const r = await fetch("https://muse.ai/", {
+    const r = await proxyFetch("https://muse.ai/", {
         method: "POST",
         headers: {
             accept: "text/x-component",

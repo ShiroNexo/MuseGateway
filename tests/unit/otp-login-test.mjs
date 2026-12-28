@@ -79,4 +79,19 @@ await assert.rejects(
         }),
     /expired|not found/i,
 );
+const unregistered = await startOtpLogin({ email, fetchImpl });
+let checks = 0;
+await assert.rejects(
+    () => confirmOtpLogin({
+        flow_id: unregistered.flow_id,
+        code: "123456",
+        fetchImpl: async (url) => {
+            assert.ok(url.endsWith("/api/auth/native/confirm-otp"));
+            checks++;
+            return Response.json({ registration_state: "completion_required" });
+        },
+    }),
+    { code: "otp_existing_account_required" },
+);
+assert.equal(checks, 1);
 console.log("OTP login API checks passed.");

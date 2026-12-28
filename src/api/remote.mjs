@@ -4,8 +4,8 @@ import { bearer, KEYS, sha } from "./auth.mjs";
 import { sendError } from "./http.mjs";
 
 const routes = {
-    GET: /^\/v1\/(?:models|threads(?:\/[A-Za-z0-9_.-]+\/history)?|chat\/tasks\/chattask_[a-f0-9]{24}|media\/img_[a-f0-9]{24}\.[a-z0-9]+)$/,
-    POST: /^\/v1\/(?:chat\/completions|responses|images\/generations|tools\/web-search)$/,
+    GET: /^\/v1\/(?:models|threads(?:\/[A-Za-z0-9_.-]+\/history)?|chat\/tasks\/chattask_[a-f0-9]{24}|media\/img_[a-f0-9]{24}\.[a-z0-9]+|audio\/voices)$/,
+    POST: /^\/v1\/(?:chat\/completions|responses|images\/generations|tools\/web-search|audio\/speech)$/,
     DELETE: /^\/v1\/chat\/tasks\/chattask_[a-f0-9]{24}$/,
 };
 const permitted = (method, path) => Object.hasOwn(routes, method) && routes[method].test(path);

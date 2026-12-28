@@ -82,6 +82,60 @@ export async function saveReplyImages(reply, dims, { limit = Infinity, persist =
     return entries;
 }
 
+export async function saveReplyVideos(
+    reply,
+    { limit = Infinity, persist = true } = {},
+) {
+    const entries = [];
+    const seen = new Set();
+    for (const resources of [
+        reply.resources,
+        reply.done?.payload?.resources,
+        reply.done?.resources,
+    ]) {
+        if (!Array.isArray(resources)) continue;
+        for (const resource of resources) {
+            if (
+                resource?.kind !== "video" &&
+                !String(resource?.mime_type ?? "").startsWith("video/")
+            )
+                continue;
+            let metadata;
+            try {
+                metadata = JSON.parse(resource.metadata ?? "{}");
+            } catch {}
+            const path = metadata?.path ?? resource.uri;
+            if (typeof path !== "string") continue;
+            const remote = path.replace(/^sandbox:\/\//, "");
+            if (
+                /[\\:\x00-\x1f]/.test(remote) ||
+                remote.split("/").some((part) => !part || part === "." || part === "..") ||
+                seen.has(remote)
+            )
+                continue;
+            seen.add(remote);
+            const buf = Buffer.from(await pool.readFile(reply.account, remote));
+            const mime = resource.mime_type ?? metadata?.mime_type ?? "video/mp4";
+            const ext =
+                Object.keys(MEDIA_TYPES).find((key) => MEDIA_TYPES[key] === mime) ??
+                (String(mime).split("/")[1] || "mp4").replace(/[^a-z0-9]/g, "");
+            const name = `${rid("vid_")}.${ext}`;
+            if (persist) await writeFile(join(MEDIA_DIR, name), buf);
+            entries.push({
+                name,
+                mime,
+                buf,
+                duration_ms: metadata?.duration_ms ?? null,
+                byte_len: buf.length,
+                width: metadata?.width ?? null,
+                height: metadata?.height ?? null,
+            });
+            if (entries.length >= limit) return entries;
+        }
+    }
+    return entries;
+}
+
 export async function chatReplyImages(req, reply) {
     return (await saveReplyImages(reply)).map(({ name }) => ({
         type: "image_url",

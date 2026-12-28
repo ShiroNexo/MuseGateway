@@ -153,6 +153,7 @@ export function recordRequestLog(entry) {
     appendRequestLog(entry);
 }
 export function shouldLogRequest(req, path) {
+    if (req.method === "POST" && /^\/admin\/spaces\/playground\/(image|video|edit)$/.test(path)) return true;
     if (!path.startsWith("/v1/") || path.startsWith("/v1/chat/tasks/")) return false;
     if (
         req.method === "GET" &&

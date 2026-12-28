@@ -1888,10 +1888,6 @@ textarea::placeholder {
         font-size: .8rem;
     }
 
-    .tabs .tab-btn:nth-last-child(-n+2) {
-        grid-column: span 3;
-    }
-
     .tab-btn .nav-icon {
         display: none;
     }
@@ -1909,6 +1905,62 @@ textarea::placeholder {
     align-items: flex-end;
     gap: 8px;
     margin: 0 0 12px;
+}
+
+.proxy-list {
+    display: grid;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+    border-top: 1px solid var(--line-soft);
+}
+
+.proxy-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line-soft);
+}
+
+.proxy-details {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.proxy-last-test {
+    flex-basis: 100%;
+}
+
+.playground-result, .playground-item {
+    display: grid;
+    justify-items: start;
+    gap: 12px;
+}
+
+.playground-item :is(img, video, audio) {
+    display: block;
+    max-width: 100%;
+    max-height: 60vh;
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+}
+
+.proxy-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 10px;
+}
+
+.proxy-form .field {
+    flex: 1 1 260px;
 }
 
 .sandbox-search-field {

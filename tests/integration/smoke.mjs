@@ -239,9 +239,12 @@ try {
         r.headers.get("content-security-policy"),
         /default-src 'self'/,
     );
+    assert.match(r.headers.get("content-security-policy"), /media-src 'self' blob:/);
     const dashboard = await r.text();
     assert.match(dashboard, /Admin sign-in/);
     assert.match(dashboard, /Gateway overview/);
+    assert.match(dashboard, /id="otp-send"/);
+    assert.doesNotMatch(dashboard, /id="tab-autocreate"/);
     assert.ok(dashboard.includes('rel="icon" href="/favicon.svg"'));
     r = await fetch(`${base}/favicon.svg`);
     assert.equal(r.status, 200);
@@ -268,6 +271,12 @@ try {
     r = await fetch(`${base}/admin/accounts`);
     assert.equal(r.status, 401);
     const adminHeaders = { Authorization: `Bearer ${KEY}` };
+    for (const route of ["/admin/auth/otp/auto", "/admin/auth/otp/complete", "/admin/auth/gmail/start"]) {
+        r = await fetch(base + route, {
+            method: "POST", headers: { ...adminHeaders, "Content-Type": "application/json" }, body: "{}",
+        });
+        assert.equal(r.status, 404, route);
+    }
     r = await fetch(`${base}/admin/accounts`, { headers: adminHeaders });
     assert.equal(r.status, 200);
     let accountRes = await r.json();

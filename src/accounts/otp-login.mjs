@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { proxyFetch } from "../net/proxy.mjs";
 
 const MUSE = "https://muse.ai";
 const OTP_TTL_MS = 10 * 60 * 1000;
@@ -8,8 +9,31 @@ const UA =
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const flows = new Map();
 
-const fail = (status, message, code = null) =>
-    Object.assign(Error(message), { status, code });
+const fail = (status, message, code = null, details = null) =>
+    Object.assign(Error(message), {
+        status,
+        code,
+        ...(details ? { details } : {}),
+    });
+
+function upstreamDetails(response) {
+    const data = response?.data && typeof response.data === "object"
+        ? response.data
+        : {};
+    return {
+        upstream_status: response?.status ?? null,
+        upstream_type: typeof data.type === "string" ? data.type : null,
+        upstream_title: typeof data.title === "string" ? data.title : null,
+        upstream_detail:
+            typeof data.detail === "string"
+                ? data.detail
+                : typeof data.display_detail === "string"
+                  ? data.display_detail
+                  : typeof data.message === "string"
+                    ? data.message
+                    : response?.text?.slice(0, 300) || null,
+    };
+}
 
 class CookieJar {
     constructor() {
@@ -61,12 +85,13 @@ function baseHeaders(extra = {}) {
     };
 }
 
-async function post(jar, path, body, { csrf = null, entry = null, fetchImpl = fetch } = {}) {
+async function post(jar, path, body, { csrf = null, entry = null, fetchImpl = proxyFetch } = {}) {
     const headers = baseHeaders({
         "Cache-Control": "no-cache",
         Pragma: "no-cache",
         ...(csrf ? { "x-hatch-csrf-token": csrf } : {}),
-        ...(entry ? { "x-hatch-caa-reg-entry-point": entry } : {}),
+        "x-hatch-caa-reg-entry-point": entry ?? jar.entryPoint ?? "login_home",
+        ...(jar.waterfallId ? { "x-hatch-waterfall-id": jar.waterfallId } : {}),
         ...(jar.header() ? { Cookie: jar.header() } : {}),
     });
     const res = await fetchImpl(`${MUSE}${path}`, {
@@ -98,7 +123,7 @@ function csrfFromJar(jar) {
     return value ? value.split(".")[0] : null;
 }
 
-export async function startOtpLogin({ email, region = "US", fetchImpl = fetch } = {}) {
+export async function startOtpLogin({ email, region = "US", fetchImpl = proxyFetch } = {}) {
     const contact = typeof email === "string" ? email.trim() : "";
     if (!EMAIL_RE.test(contact) || contact.length > 254)
         throw fail(400, "Enter a valid email address", "invalid_email");
@@ -107,12 +132,15 @@ export async function startOtpLogin({ email, region = "US", fetchImpl = fetch } 
         throw fail(400, "region must be a 2-letter country code", "invalid_region");
     pruneFlows();
     const jar = new CookieJar();
+    jar.waterfallId = randomUUID();
+    jar.entryPoint = "login_home";
     const restart = await post(jar, "/api/auth/native/restart", {}, { fetchImpl });
     if (!restart.ok)
         throw fail(
             502,
             `Muse auth restart failed (HTTP ${restart.status})`,
             "otp_restart_failed",
+            upstreamDetails(restart),
         );
     const csrf = csrfFromJar(jar);
     if (!csrf)
@@ -127,9 +155,10 @@ export async function startOtpLogin({ email, region = "US", fetchImpl = fetch } 
         throw fail(
             sent.status >= 400 && sent.status < 500 ? 422 : 502,
             sent.status >= 400 && sent.status < 500
-                ? "Muse could not send a code to that email"
+                ? `Muse rejected sending OTP (HTTP ${sent.status})`
                 : `Muse send-otp failed (HTTP ${sent.status})`,
             "otp_send_failed",
+            upstreamDetails(sent),
         );
     const flowId = randomUUID();
     const expiresAt = Date.now() + OTP_TTL_MS;
@@ -142,7 +171,13 @@ export async function startOtpLogin({ email, region = "US", fetchImpl = fetch } 
     return { flow_id: flowId, email: contact, expires_at_ms: expiresAt };
 }
 
-export async function confirmOtpLogin({ flow_id, code, fetchImpl = fetch } = {}) {
+function sessionCookieFromJar(jar) {
+    const sess = jar.get("hatch_sess");
+    if (!sess) return null;
+    return jar.header();
+}
+
+export async function confirmOtpLogin({ flow_id, code, fetchImpl = proxyFetch } = {}) {
     pruneFlows();
     const flow =
         typeof flow_id === "string" ? flows.get(flow_id.trim()) : null;
@@ -171,20 +206,66 @@ export async function confirmOtpLogin({ flow_id, code, fetchImpl = fetch } = {})
         { csrf: csrfFromJar(flow.jar) ?? flow.csrf, fetchImpl },
     );
     if (!confirmed.ok) {
-        if (confirmed.status >= 400 && confirmed.status < 500)
-            throw fail(422, "That code was not accepted; request a new code and try again", "otp_invalid");
+        if (confirmed.status >= 400 && confirmed.status < 500) {
+            const detail = upstreamDetails(confirmed).upstream_detail;
+            throw fail(
+                422,
+                `OTP code not accepted (HTTP ${confirmed.status})${detail ? `: ${detail}` : ""}`,
+                "otp_invalid",
+                upstreamDetails(confirmed),
+            );
+        }
         throw fail(
             502,
             `Muse confirm-otp failed (HTTP ${confirmed.status})`,
             "otp_confirm_failed",
+            upstreamDetails(confirmed),
         );
     }
-    const sess = flow.jar.get("hatch_sess");
-    if (!sess)
+    let sess = flow.jar.get("hatch_sess");
+    let state = confirmed.data;
+    if (!sess && state?.registration_state === "account_selection_required") {
+        const accountId = Array.isArray(state.accounts)
+            ? state.accounts[0]?.account_id
+            : null;
+        if (accountId == null)
+            throw fail(
+                502,
+                "Muse requires selecting a Meta account, but returned no selectable account",
+                "account_selection_required",
+            );
+        const selected = await post(
+            flow.jar,
+            "/api/auth/native/select-account",
+            {
+                account_id: String(accountId),
+                remember_device: true,
+                security_key_related_origins: true,
+            },
+            { csrf: csrfFromJar(flow.jar) ?? flow.csrf, fetchImpl },
+        );
+        if (!selected.ok) {
+            const detail =
+                typeof selected?.data?.detail === "string"
+                    ? selected.data.detail
+                    : `HTTP ${selected.status}`;
+            throw fail(
+                selected.status >= 400 && selected.status < 500 ? 422 : 502,
+                `Muse account selection failed (HTTP ${selected.status}): ${detail}`,
+                "account_selection_failed",
+                upstreamDetails(selected),
+            );
+        }
+        state = selected.data;
+        sess = flow.jar.get("hatch_sess");
+    }
+    if (!sess) {
+        flows.delete(flow_id);
+        if (state?.registration_state === "completion_required")
+            throw fail(422, "This email is not registered with Muse. Create the account on muse.ai first.", "otp_existing_account_required");
         throw fail(502, "Muse login did not return hatch_sess", "otp_session_missing");
-    const parts = [`hatch_sess=${sess}`];
-    const oneTap = flow.jar.get("__Host-hatch_one_tap");
-    if (oneTap) parts.push(`__Host-hatch_one_tap=${oneTap}`);
+    }
+    const cookie = sessionCookieFromJar(flow.jar);
     flows.delete(flow_id);
-    return { cookie: parts.join("; "), email: flow.email };
+    return { cookie, email: flow.email };
 }

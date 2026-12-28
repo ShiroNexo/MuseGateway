@@ -160,6 +160,15 @@ function renderAccountRow(account) {
         badge(account.source === "legacy" ? "legacy" : "managed", "warn"),
     );
     main.append(idRow);
+    if (account.profile) {
+        const bits = [];
+        const name = [account.profile.first_name, account.profile.last_name]
+            .filter(Boolean).join(" ");
+        if (name) bits.push(name);
+        if (account.profile.date_of_birth) bits.push(`DOB ${account.profile.date_of_birth}`);
+        if (bits.length)
+            main.append(node("div", "account-id profile-line", bits.join(" · ")));
+    }
     const toggle = node("label", "switch");
     toggle.title = account.enabled ? "Disable account" : "Enable account";
     const toggleInput = document.createElement("input");

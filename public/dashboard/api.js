@@ -53,6 +53,7 @@ export async function apiBlob(path, options = {}) {
     return (await request(path, options)).blob();
 }
 
+
 export function clearStoredKey() {
     try {
         localStorage.removeItem(KEY_STORAGE);

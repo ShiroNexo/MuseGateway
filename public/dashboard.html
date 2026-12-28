@@ -84,6 +84,10 @@
                         data-tab="accounts" aria-controls="view-accounts" aria-selected="false" tabindex="-1">
                         <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 20v-1a7 5 0 0 1 14 0v1M17 5a3.5 3.5 0 0 1 0 7m1 3q4 1 4 5"/></svg> Accounts
                     </button>
+                    <button class="tab-btn" id="tab-proxies" type="button" role="tab"
+                        data-tab="proxies" aria-controls="view-proxies" aria-selected="false" tabindex="-1">
+                        <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4"/></svg> Proxies
+                    </button>
                     <button class="tab-btn" id="tab-logs" type="button" role="tab"
                         data-tab="logs" aria-controls="view-logs" aria-selected="false" tabindex="-1">
                         <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h1m4 0h13M3 12h1m4 0h13M3 18h1m4 0h13"/></svg> Request logs
@@ -221,6 +225,30 @@
                                     Add a Muse account to start using the gateway.
                                 </p>
                             </div>
+                        </div>
+                    </section>
+
+
+                    <section id="view-proxies" class="view-panel" role="tabpanel" aria-labelledby="tab-proxies" hidden>
+                        <div class="panel stack" id="proxy-panel">
+                            <div class="panel-head">
+                                <div>
+                                    <h2>Outbound route</h2>
+                                    <p id="proxy-status" class="muted small" role="status">Loading proxy status…</p>
+                                </div>
+                                <button id="proxy-test" class="btn secondary" type="button" disabled>Test IP / country</button>
+                            </div>
+                            <ul id="proxy-list" class="proxy-list" aria-label="Outbound routes"></ul>
+                            <p id="proxy-result" class="form-note" role="status" hidden></p>
+                            <p id="proxy-error" class="form-error" role="alert" hidden></p>
+                            <form id="proxy-form" class="proxy-form">
+                                <label class="field">
+                                    <span>Proxy URI</span>
+                                    <input id="proxy-uri" type="password" autocomplete="off" spellcheck="false"
+                                        required maxlength="4096" placeholder="http://, socks5://, vless://, or vmess://">
+                                </label>
+                                <button id="proxy-save" class="btn primary" type="submit" disabled>Add proxy</button>
+                            </form>
                         </div>
                     </section>
 
@@ -484,6 +512,69 @@
                     </section>
                     <section id="view-spaces" class="view-panel" role="tabpanel"
                         aria-labelledby="tab-spaces" hidden>
+                        <div class="panel stack">
+                            <h2>Media playground</h2>
+                            <form id="playground-form" class="spaces-form">
+                                <label class="field">
+                                    <span>Output</span>
+                                    <select id="playground-kind">
+                                        <option value="image">Image</option>
+                                        <option value="edit">Edit image</option>
+                                        <option value="video">Video</option>
+                                        <option value="speech">Text to speech</option>
+                                    </select>
+                                </label>
+                                <label id="playground-ratio" class="field">
+                                    <span>Aspect ratio</span>
+                                    <select id="playground-size">
+                                        <option value="">Muse default</option>
+                                        <option value="1:1">Square (1:1)</option>
+                                        <option value="16:9">Landscape (16:9)</option>
+                                        <option value="9:16">Portrait (9:16)</option>
+                                    </select>
+                                </label>
+                                <label id="playground-voice-field" class="field" hidden>
+                                    <span>Voice</span>
+                                    <input id="playground-voice" type="text" list="playground-voices"
+                                        maxlength="267" autocomplete="off" placeholder="Muse default">
+                                    <datalist id="playground-voices">
+                                        <option value="alloy"></option>
+                                        <option value="ash"></option>
+                                        <option value="echo"></option>
+                                        <option value="fable"></option>
+                                        <option value="nova"></option>
+                                        <option value="onyx"></option>
+                                        <option value="shimmer"></option>
+                                    </datalist>
+                                </label>
+                                <label id="playground-duration" class="field" hidden>
+                                    <span>Requested duration</span>
+                                    <select id="playground-seconds">
+                                        <option value="">Muse default</option>
+                                        <option value="3">3 seconds</option>
+                                        <option value="5">5 seconds</option>
+                                        <option value="10">10 seconds</option>
+                                    </select>
+                                </label>
+                                <label id="playground-image-field" class="field spaces-args" hidden>
+                                    <span>Reference image</span>
+                                    <input id="playground-image" type="file" accept="image/png,image/jpeg,image/webp">
+                                    <small class="muted">PNG, JPEG, or WebP up to 5 MiB. The image is sent to Muse.</small>
+                                </label>
+                                <label class="field spaces-args">
+                                    <span id="playground-prompt-label">Prompt</span>
+                                    <textarea id="playground-prompt" rows="4" maxlength="4000" required
+                                        placeholder="A paper lighthouse on a foggy coast"></textarea>
+                                </label>
+                                <div class="spaces-buttons">
+                                    <button id="playground-run" class="btn primary" type="submit">Generate image</button>
+                                    <button id="playground-cancel" class="btn ghost" type="button" hidden>Cancel request</button>
+                                </div>
+                            </form>
+                            <p id="playground-status" class="muted small" role="status" hidden></p>
+                            <p id="playground-error" class="form-error" role="alert" hidden></p>
+                            <div id="playground-result" class="playground-result" hidden></div>
+                        </div>
                         <div class="panel spaces-panel">
                             <div class="panel-head">
                                 <div>

@@ -39,14 +39,20 @@ async function generateImages({
     signal,
     log,
     session_id,
+    reference,
 }) {
     const entries = [];
     const dims = resolution ? targetDimensions(size, resolution) : null;
-    const imgPrompt = `Generate an image: ${prompt}.${size ? ` Target aspect ratio: ${size}.` : ""}${resolution ? ` Target resolution: ${resolution} (${dims.width}x${dims.height}).` : ""}`;
+    const task = reference
+        ? `Edit the attached image and return the edited image. Apply these changes: ${prompt}`
+        : `Generate an image: ${prompt}`;
+    const imgPrompt = `${task}.${size ? ` Target aspect ratio: ${size}.` : ""}${resolution ? ` Target resolution: ${resolution} (${dims.width}x${dims.height}).` : ""}`;
+    const items = reference ? [{ type: "text", text: imgPrompt }, reference] : undefined;
     let rounds = 0;
-    while (entries.length < n && rounds < Math.min(8, n + 1)) {
+    const maxRounds = reference ? 1 : Math.min(8, n + 1);
+    while (entries.length < n && rounds < maxRounds) {
         rounds++;
-        const r = await pool.chat({ prompt: imgPrompt, signal, session_id });
+        const r = await pool.chat({ prompt: imgPrompt, items, signal, session_id });
         if (log) log.account = r.account;
         const images = await saveReplyImages(r, dims, {
             limit: n - entries.length,
@@ -66,7 +72,7 @@ async function generateImages({
     }));
 }
 
-export async function handleImages(req, res, body) {
+export async function handleImages(req, res, body, { reference } = {}) {
     const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
     if (!prompt) return sendError(res, 400, "prompt is required");
     let resolution;
@@ -175,6 +181,7 @@ export async function handleImages(req, res, body) {
             signal: ac.signal,
             log: res._log,
             session_id,
+            reference,
         });
         res._log.usage.images = entries.length;
         return sendJson(res, 200, { created, data: toData(entries) });

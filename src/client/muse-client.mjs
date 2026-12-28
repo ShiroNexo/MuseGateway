@@ -1,5 +1,6 @@
 import { randomUUID, getRandomValues } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
+import { openOutboundWebSocket, proxyFetch } from "../net/proxy.mjs";
 
 const ORIGIN = process.env.MUSE_ORIGIN ?? "https://muse.ai";
 // muse.ai's pairing route only accepts cookie-bearing requests whose Origin is the extension.
@@ -484,15 +485,10 @@ async function rvProof(
 
 export { Handshake as NoiseHandshake };
 
-// ---------- pairing (HTTPS, cookie) ----------
-export async function pair({ cookie, vmId, gatewayUrl, vmName } = {}) {
-    if (!cookie) throw Error("cookie required (Cookie header for muse.ai)");
-    const sel = gatewayUrl
-        ? { gatewayUrl, ...(vmName ? { vmName } : {}) }
-        : vmId
-          ? { vmId }
-          : {};
-    const res = await fetch(`${ORIGIN}/api/hatch/extension-pairing`, {
+// ---------- onboarding / pairing (HTTPS, cookie) ----------
+
+async function pairRequest(cookie, payload) {
+    return proxyFetch(`${ORIGIN}/api/hatch/extension-pairing`, {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
@@ -500,15 +496,26 @@ export async function pair({ cookie, vmId, gatewayUrl, vmName } = {}) {
             Origin: PAIR_ORIGIN,
         },
         redirect: "error",
-        body: JSON.stringify({
-            version: 2,
-            ...sel,
-            extensionConfig: { gates: GATES },
-        }),
+        body: JSON.stringify(payload),
         signal: AbortSignal.timeout(15000),
     }).catch((e) => {
         throw Error(`pairing transport error: ${e.cause?.code ?? e.message}`);
     });
+}
+
+export async function pair({ cookie, vmId, gatewayUrl, vmName } = {}) {
+    if (!cookie) throw Error("cookie required (Cookie header for muse.ai)");
+    const sel = gatewayUrl
+        ? { gatewayUrl, ...(vmName ? { vmName } : {}) }
+        : vmId
+          ? { vmId }
+          : {};
+    const payload = {
+        version: 2,
+        ...sel,
+        extensionConfig: { gates: GATES },
+    };
+    const res = await pairRequest(cookie, payload);
     const body = await res.json().catch(() => null);
     if (res.status === 401 && !body?.code) throw Error("signed out (401)");
     if (!res.ok || !body)
@@ -554,7 +561,7 @@ export async function wakeVm({
         open_id: openId ?? randomUUID(),
         away_ms: Math.max(0, Number(awayMs) || 0),
     };
-    const res = await fetch(`${ORIGIN}/api/hatch/vm/wake`, {
+    const res = await proxyFetch(`${ORIGIN}/api/hatch/vm/wake`, {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
@@ -625,10 +632,16 @@ export class MuseClient {
         for (let attempt = 0; ; attempt++) {
             let ws;
             let timer = null;
+            let abandoned = false;
             try {
-                ws = new WebSocket(url);
-                ws.binaryType = "arraybuffer";
+                const wsPromise = openOutboundWebSocket(url);
                 const once = async () => {
+                    ws = await wsPromise;
+                    if (abandoned) {
+                        try { ws.close(); } catch {}
+                        throw Error("ws connect timeout");
+                    }
+                    ws.binaryType = "arraybuffer";
                     await new Promise((res, rej) => {
                         ws.addEventListener("open", res, { once: true });
                         ws.addEventListener(
@@ -677,6 +690,7 @@ export class MuseClient {
                 return result;
             } catch (e) {
                 clearTimeout(timer);
+                abandoned = true;
                 try {
                     ws?.close();
                 } catch {}
@@ -1573,7 +1587,8 @@ function externalLink(p) {
     return parsed && !parsed.username && !parsed.password ? url : "";
 }
 
-// Image resources from delta.presentation use the same shape as delta.message_done.resources.
+// Image/video resources from delta.presentation use the same shape as
+// delta.message_done.resources.
 function presentationResources(p) {
     const out = [];
     const imgs = Array.isArray(p?.data?.images) ? p.data.images : [];
@@ -1590,6 +1605,26 @@ function presentationResources(p) {
                 path,
                 width: img.width ?? null,
                 height: img.height ?? null,
+                mime_type: mime,
+            }),
+        });
+    }
+    const videos = Array.isArray(p?.data?.videos) ? p.data.videos : [];
+    for (const vid of videos) {
+        const rawPath = typeof vid?.path === "string" ? vid.path : "";
+        const path = rawPath.replace(/^sandbox:\/\//, "");
+        if (!path) continue;
+        const mime = vid.mime ?? vid.mime_type ?? "video/mp4";
+        out.push({
+            kind: "video",
+            label: vid.label ?? "",
+            mime_type: mime,
+            metadata: JSON.stringify({
+                path,
+                duration_ms: vid.duration_ms ?? null,
+                byte_len: vid.byte_len ?? null,
+                width: vid.width ?? null,
+                height: vid.height ?? null,
                 mime_type: mime,
             }),
         });
@@ -1855,7 +1890,7 @@ export async function fetchBlocklist({ cookie, origin = ORIGIN, have } = {}) {
     const fail = (code) => ({ kind: "failed", code });
     let res;
     try {
-        res = await fetch(`${origin}/api/hatch/browser-blocklist/filter`, {
+        res = await proxyFetch(`${origin}/api/hatch/browser-blocklist/filter`, {
             ...base,
             body: JSON.stringify(have == null ? {} : { have }),
             redirect: "error",
@@ -1891,7 +1926,7 @@ export async function fetchBlocklist({ cookie, origin = ORIGIN, have } = {}) {
     if (meta.size > 32 * 1024 * 1024) return fail("filter_size");
     let body;
     try {
-        const r = await fetch(meta.url, {
+        const r = await proxyFetch(meta.url, {
             redirect: "follow",
             signal: AbortSignal.timeout(60000),
         });
@@ -1911,7 +1946,7 @@ export async function checkBlocklist({
     origin = ORIGIN,
     payload = new Uint8Array(),
 } = {}) {
-    const res = await fetch(`${origin}/api/hatch/browser-blocklist/check`, {
+    const res = await proxyFetch(`${origin}/api/hatch/browser-blocklist/check`, {
         method: "POST",
         headers: {
             "Content-Type": "application/json",

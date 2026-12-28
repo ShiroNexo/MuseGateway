@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
+const dir = await mkdtemp(join(tmpdir(), "muse-wake-test-"));
+process.env.MUSE_DATA_DIR = dir;
+process.env.MUSE_PROXY_URI = "";
 process.env.MUSE_ORIGIN = "https://muse.ai";
-const { wakeVm } = await import("../../src/client/muse-client.mjs");
 const originalFetch = globalThis.fetch;
 const calls = [];
 try {
+    const { wakeVm } = await import("../../src/client/muse-client.mjs");
     globalThis.fetch = async (url, init) => {
         calls.push({ url, init });
         return new Response(JSON.stringify({ status: "wake_requested" }), {
@@ -48,4 +54,5 @@ try {
     console.log("Wake request checks passed.");
 } finally {
     globalThis.fetch = originalFetch;
+    await rm(dir, { recursive: true, force: true });
 }

@@ -10,6 +10,7 @@ const project = join(root, "project");
 await mkdir(project);
 Object.assign(process.env, {
     MUSE_API_KEYS: "test-key",
+    MUSE_ADMIN_KEY: "test-admin",
     MUSE_PUBLIC_BASE: "http://gateway.test/",
     MUSE_ACCOUNTS_FILE: join(root, "accounts.json"),
     MUSE_COOKIE: "session=fake",
@@ -58,14 +59,15 @@ const remoteFiles = new Map();
 pool.fsWrite = async (path, bytes) => remoteFiles.set(path, bytes);
 pool.fsRead = async (path) => remoteFiles.get(path);
 
-async function request(url, body, expected = 200) {
+async function request(url, body, expected = 200, key = "test-key") {
     const req = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []);
-    req.headers = { authorization: "Bearer test-key" };
+    req.headers = { authorization: "Bearer " + key };
     req.socket = { remoteAddress: "127.0.0.1" };
     req.method = body ? "POST" : "GET";
     req.url = url;
     const res = new EventEmitter();
     const chunks = [];
+    res.setHeader = () => {};
     res.writeHead = (status, headers) => {
         res.statusCode = status;
         res.headers = headers;
@@ -147,7 +149,59 @@ try {
     const single = await request("/v1/images/generations", { prompt: "one", n: 1 });
     assert.equal(JSON.parse(single.result).data.length, 1);
     assert.equal(reads, 10);
-    console.log("chat image responses ok");
+    const playground = "/admin/spaces/playground";
+    await request(playground + "/image", { prompt: "A tree" }, 401);
+    await request(playground + "/image", { prompt: " " }, 400, "test-admin");
+    const image = await request(playground + "/image", { prompt: "A tree" }, 200, "test-admin");
+    assert.match(JSON.parse(image.result).data[0].url, /\/v1\/media\/img_[a-f0-9]{24}\.png$/);
+    const reference = `data:image/png;base64,${png.toString("base64")}`;
+    const edit = { prompt: "Make the background blue", image: reference };
+    await request(playground + "/edit", edit, 401);
+    await request(playground + "/edit", { ...edit, image: "https://example.com/image.png" }, 400, "test-admin");
+    await request(playground + "/edit", { ...edit, image: reference.replace("image/png", "image/jpeg") }, 400, "test-admin");
+    const imageChat = pool.chat;
+    pool.chat = async ({ prompt, items }) => {
+        assert.match(prompt, /Edit the attached image.*background blue/);
+        assert.deepEqual(items, [
+            { type: "text", text: prompt },
+            { type: "image", mime_type: "image/png", data_base64: png.toString("base64"), filename: "reference.png" },
+        ]);
+        return imageChat({ prompt: "Generate fixture image" });
+    };
+    const edited = await request(playground + "/edit", edit, 200, "test-admin");
+    const editedMedia = await request(new URL(JSON.parse(edited.result).data[0].url).pathname);
+    assert.deepEqual(editedMedia.result, png);
+    const mp4 = Buffer.from("fixture video data");
+    pool.readFile = async () => mp4;
+    pool.chat = async ({ prompt }) => {
+        assert.match(prompt, /Duration: 3 seconds.*16:9/);
+        return {
+            account: "image-account",
+            resources: [{ kind: "video", mime_type: "video/mp4", uri: "workspace/videos/example.mp4" }],
+        };
+    };
+    const video = await request(playground + "/video", { prompt: "An ocean", seconds: 3, size: "16:9" }, 200, "test-admin");
+    const videoUrl = new URL(JSON.parse(video.result).data[0].url);
+    const media = await request(videoUrl.pathname);
+    assert.equal(media.headers["Content-Type"], "video/mp4");
+    assert.deepEqual(media.result, mp4);
+    const mp3 = Buffer.from([0xff, 0xf3, 0x00, 0x01]);
+    pool.pick = () => ({
+        exclusive: run => run(),
+        connect: async () => ({
+            request: async ({ path, body }) => {
+                assert.equal(path, "/voice/speak");
+                assert.deepEqual(JSON.parse(body), { text: "Hello", format: "mp3", voice_id: "avocado_v2:MAI_01" });
+                return { status: 200, body: mp3, headers: [{ key: "content-type", value: "audio/mpeg" }] };
+            },
+        }),
+    });
+    const speech = { input: "Hello", voice: "alloy" };
+    await request(playground + "/speech", speech, 401);
+    const audio = await request(playground + "/speech", speech, 200, "test-admin");
+    assert.equal(audio.headers["Content-Type"], "audio/mpeg");
+    assert.deepEqual(audio.result, mp3);
+    console.log("Chat image and admin playground image, video, and speech responses passed.");
 } finally {
     await Promise.all([flushRequestLogs(), flushSessionUsage(), flushThreadCache()]);
     await rm(root, { recursive: true, force: true });

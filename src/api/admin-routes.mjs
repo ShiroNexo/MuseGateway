@@ -3,6 +3,7 @@ import { basename } from "node:path";
 import { accountStore, fetchUpstreamQuota, pool } from "../accounts/service.mjs";
 import { handleAdminAccounts } from "./admin-accounts.mjs";
 import { handleAdminOtp } from "./admin-otp.mjs";
+import { handleAdminProxy } from "./admin-proxy.mjs";
 import { handleAdminSandbox } from "./admin-sandbox.mjs";
 import { handleAdminSpaces } from "./admin-spaces.mjs";
 import { authorizedAdmin } from "./auth.mjs";
@@ -21,6 +22,11 @@ import {
 import { pullRemote, pushLocal } from "../sandbox/sandbox-sync.mjs";
 import { classifySessions, retentionPolicyFromQuery } from "../sessions/session-retention.mjs";
 import { buildSessionUsageSnapshot } from "../sessions/state.mjs";
+import { proxyStatus } from "../net/proxy.mjs";
+import { handleImages } from "./image-routes.mjs";
+import { imageEditReference } from "./images.mjs";
+import { handleVideos } from "./video-routes.mjs";
+import { handleAudioSpeech } from "./audio.mjs";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -52,12 +58,39 @@ export async function handleAdmin(req, res, url) {
         );
     if (path === "/admin/accounts" || path.startsWith("/admin/accounts/"))
         return await handleAdminAccounts(req, res, path);
-    if (path.startsWith("/admin/auth/otp/"))
+    if (path === "/admin/proxy" || path.startsWith("/admin/proxy/"))
+        return await handleAdminProxy(req, res, path);
+    if (path === "/admin/auth/otp/start" || path === "/admin/auth/otp/verify")
         return await handleAdminOtp(req, res, path);
     if (path.startsWith("/admin/sandbox/"))
         return await handleAdminSandbox(req, res, url);
     if (path === "/admin/spaces/actions")
         return await handleAdminSpaces(req, res, url);
+    if (req.method === "POST" && path === "/admin/spaces/playground/speech") {
+        const body = await readJson(req, res);
+        if (!body) return;
+        return await handleAudioSpeech(req, res, { input: body.input, voice: body.voice });
+    }
+    if (req.method === "POST" && /^\/admin\/spaces\/playground\/(image|video|edit)$/.test(path)) {
+        const body = await readJson(req, res);
+        if (!body) return;
+        const { prompt, size, seconds } = body;
+        if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 4000)
+            return sendError(res, 400, "Enter a prompt of up to 4000 characters");
+        if (path.endsWith("/video"))
+            return await handleVideos(req, res, { prompt, size, seconds });
+        if (path.endsWith("/edit")) {
+            let reference;
+            try {
+                reference = await imageEditReference(body.image);
+            } catch (error) {
+                if (!error.status) throw error;
+                return sendError(res, error.status, error.message);
+            }
+            return await handleImages(req, res, { prompt, size, model: "muse-image-edit" }, { reference });
+        }
+        return await handleImages(req, res, { prompt, size });
+    }
 
     if (req.method === "GET" && path === "/admin/status")
         return sendJson(res, 200, {
@@ -73,6 +106,7 @@ export async function handleAdmin(req, res, url) {
             spaces: {
                 web_search: webSearchStatus(),
             },
+            outbound_proxy: await proxyStatus(),
         });
     if (req.method === "POST" && path === "/admin/reconnect") {
         pool.reconnectAll();

@@ -6,12 +6,19 @@ import { authorized } from "./auth.mjs";
 import { handleChatTask } from "./chat-tasks.mjs";
 import { listThreads, threadHistory } from "./threads.mjs";
 import { handleChat } from "./chat.mjs";
+import { handleAudioSpeech, handleAudioVoices } from "./audio.mjs";
 import { sendJson, sendError, readJson } from "./http.mjs";
 import {
     imageTasks,
     pruneImageTasks,
     handleImages,
 } from "./image-routes.mjs";
+import {
+    videoTasks,
+    pruneVideoTasks,
+    handleVideos,
+    handleVideoContent,
+} from "./video-routes.mjs";
 import { MEDIA_DIR, MEDIA_TYPES } from "./media.mjs";
 import { STARTED, baseRequestLog, recordRequestLog, shouldLogRequest } from "./request-log.mjs";
 import { handleResponses } from "./responses.mjs";
@@ -113,7 +120,7 @@ export async function handleRequest(req, res, remotePolicy) {
                 "text/html; charset=utf-8",
                 {
                     "Content-Security-Policy":
-                        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+                        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
                     "X-Content-Type-Options": "nosniff",
                     "Referrer-Policy": "no-referrer",
                     "X-Frame-Options": "DENY",
@@ -207,6 +214,13 @@ export async function handleRequest(req, res, remotePolicy) {
 
         if (req.method === "POST" && path === "/v1/tools/web-search")
             return await handleWebSearch(req, res);
+        if (req.method === "POST" && path === "/v1/audio/speech") {
+            const body = await readJson(req, res);
+            if (!body) return;
+            return await handleAudioSpeech(req, res, body);
+        }
+        if (req.method === "GET" && path === "/v1/audio/voices")
+            return await handleAudioVoices(req, res, url);
 
         if (req.method === "POST" && path === "/v1/chat/completions") {
             const body = await readJson(req, res);
@@ -251,15 +265,37 @@ export async function handleRequest(req, res, remotePolicy) {
                 ? sendJson(res, 200, task)
                 : sendError(res, 404, "Unknown image task");
         }
+        if (req.method === "POST" && path === "/v1/videos") {
+            const body = await readJson(req, res);
+            if (!body) return;
+            if (remotePolicy && body.async === true)
+                return sendError(res, 400, "Remote video generation requires synchronous mode");
+            return await handleVideos(req, res, body);
+        }
         if (
-            path === "/v1/images/edits" ||
-            path.startsWith("/v1/videos") ||
-            path.startsWith("/v1/audio")
-        )
+            req.method === "GET" &&
+            path.startsWith("/v1/videos/") &&
+            path.endsWith("/content")
+        ) {
+            pruneVideoTasks();
+            const id = path.slice("/v1/videos/".length, -"/content".length);
+            return await handleVideoContent(req, res, id);
+        }
+        if (
+            req.method === "GET" &&
+            path.startsWith("/v1/videos/")
+        ) {
+            pruneVideoTasks();
+            const task = videoTasks.get(path.slice("/v1/videos/".length));
+            return task
+                ? sendJson(res, 200, task)
+                : sendError(res, 404, "Unknown video task");
+        }
+        if (path === "/v1/images/edits")
             return sendError(
                 res,
                 501,
-                "Not supported: edits (reference image attachments), videos and audio are not implemented in this gateway",
+                "Not supported: image edits (reference image attachments) are not implemented in this gateway",
                 "not_implemented_error",
                 "not_supported",
             );

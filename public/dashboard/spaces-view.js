@@ -1,5 +1,5 @@
 import { state } from "./state.js";
-import { api } from "./api.js";
+import { api, apiBlob } from "./api.js";
 import {
     $,
     node,
@@ -9,6 +9,145 @@ import {
     rememberButton,
     setButtonBusy,
 } from "./ui.js";
+
+let generation = null;
+let speechUrl = null;
+
+function updatePlayground() {
+    const type = $("playground-kind").value;
+    const speech = type === "speech";
+    const edit = type === "edit";
+    $("playground-duration").hidden = type !== "video";
+    $("playground-ratio").hidden = speech;
+    $("playground-voice-field").hidden = !speech;
+    $("playground-image-field").hidden = !edit;
+    $("playground-image").required = edit;
+    $("playground-prompt-label").textContent = speech ? "Text to speak" : edit ? "Edit instructions" : "Prompt";
+    $("playground-prompt").placeholder = speech ? "Hello from Muse Gateway."
+        : edit ? "Replace the background with a sunset." : "A paper lighthouse on a foggy coast";
+    $("playground-run").disabled = Boolean(generation);
+    $("playground-run").textContent = generation ? (edit ? "Editing…" : "Generating…")
+        : edit ? "Edit image" : `Generate ${type}`;
+    $("playground-cancel").hidden = !generation;
+}
+
+function readImage(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(Error("Could not read the reference image."));
+        reader.readAsDataURL(file);
+    });
+}
+
+function clearMedia() {
+    const result = $("playground-result");
+    result.replaceChildren();
+    result.hidden = true;
+    if (speechUrl) URL.revokeObjectURL(speechUrl);
+    speechUrl = null;
+}
+
+function showSpeech(blob) {
+    if (!blob.size || !blob.type.startsWith("audio/")) throw Error("Muse did not return audio.");
+    speechUrl = URL.createObjectURL(blob);
+    const player = node("audio");
+    player.controls = true;
+    player.preload = "metadata";
+    player.src = speechUrl;
+    player.addEventListener("error", () => {
+        if (player.isConnected) showError($("playground-error"), "Could not play the generated audio.");
+    }, { once: true });
+    const download = node("a", "btn secondary small-btn", "Download MP3");
+    download.href = speechUrl;
+    download.download = "muse-speech.mp3";
+    const item = node("div", "playground-item");
+    item.append(player, download);
+    const result = $("playground-result");
+    result.append(item);
+    result.hidden = false;
+}
+
+function showMedia(type, entries) {
+    const result = $("playground-result");
+    const images = /^\/v1\/media\/img_[a-f0-9]{24}\.(?:png|webp|jpg|jpeg|gif|svg)$/i;
+    const videos = /^\/v1\/media\/vid_[a-f0-9]{24}\.(?:mp4|webm)$/i;
+    const video = type === "video";
+    for (const entry of entries ?? []) {
+        if (typeof entry?.url !== "string") continue;
+        const url = URL.parse(entry.url, window.location.origin);
+        if (!url || !(video ? videos : images).test(url.pathname)) continue;
+        const preview = node(video ? "video" : "img");
+        if (video) {
+            preview.controls = true;
+            preview.playsInline = true;
+            preview.preload = "metadata";
+        } else preview.alt = "Generated image";
+        preview.src = url.pathname;
+        preview.addEventListener("error", () => {
+            showError($("playground-error"), `Could not load the generated ${type}.`);
+        }, { once: true });
+        const download = node("a", "btn secondary small-btn", `Download ${type}`);
+        download.href = url.pathname;
+        download.download = "";
+        const item = node("div", "playground-item");
+        item.append(preview, download);
+        result.append(item);
+    }
+    if (!result.childElementCount) throw Error("Muse did not return a playable media result.");
+    result.hidden = false;
+}
+
+async function generateMedia(event) {
+    event.preventDefault();
+    if (generation) return;
+    const type = $("playground-kind").value;
+    const speech = type === "speech";
+    const edit = type === "edit";
+    const prompt = $("playground-prompt").value.trim();
+    if (!prompt) return showError($("playground-error"), speech ? "Enter text to speak." : "Enter a prompt.");
+    const file = edit ? $("playground-image").files[0] : null;
+    if (edit && (!file || !file.size || !["image/png", "image/jpeg", "image/webp"].includes(file.type)))
+        return showError($("playground-error"), "Choose a PNG, JPEG, or WebP reference image.");
+    if (file?.size > 5 * 1024 * 1024)
+        return showError($("playground-error"), "The reference image must be 5 MiB or smaller.");
+    const size = $("playground-size").value || undefined;
+    const seconds = type === "video" ? $("playground-seconds").value || undefined : undefined;
+    const controller = new AbortController();
+    generation = controller;
+    clearMedia();
+    hideError($("playground-error"));
+    const status = $("playground-status");
+    status.textContent = type === "video"
+        ? "Muse is generating the video. This may take a few minutes."
+        : edit ? "Muse is editing the image." : `Muse is generating ${speech ? "speech" : "the image"}.`;
+    status.hidden = false;
+    updatePlayground();
+    try {
+        const voice = speech ? $("playground-voice").value.trim() || undefined : undefined;
+        const image = file ? await readImage(file) : undefined;
+        if (generation !== controller || controller.signal.aborted) return;
+        const load = speech ? apiBlob : api;
+        const reply = await load(`/admin/spaces/playground/${type}`, {
+            method: "POST",
+            body: speech ? { input: prompt, voice } : { prompt, size, seconds, image },
+            signal: controller.signal,
+        });
+        if (generation !== controller || controller.signal.aborted) return;
+        if (speech) showSpeech(reply);
+        else showMedia(edit ? "image" : type, reply?.data);
+    } catch (error) {
+        if (generation === controller && !controller.signal.aborted && error.status !== 401)
+            showError($("playground-error"), error.message);
+    } finally {
+        if (generation === controller) {
+            generation = null;
+            status.hidden = !controller.signal.aborted;
+            if (controller.signal.aborted) status.textContent = "Request canceled.";
+            updatePlayground();
+        }
+    }
+}
 
 function fillAccounts() {
     const select = $("spaces-account");
@@ -121,6 +260,9 @@ async function loadLedger() {
 }
 
 export function initSpaces() {
+    $("playground-kind").addEventListener("change", updatePlayground);
+    $("playground-form").addEventListener("submit", generateMedia);
+    $("playground-cancel").addEventListener("click", () => generation?.abort());
     $("spaces-form").addEventListener("submit", runAction);
     $("spaces-ledger").addEventListener("click", loadLedger);
 }
@@ -136,6 +278,13 @@ export function renderSpaces() {
 
 export function resetSpaces() {
     if (!$("spaces-account")) return;
+    generation?.abort();
+    generation = null;
+    $("playground-form").reset();
+    clearMedia();
+    $("playground-status").hidden = true;
+    hideError($("playground-error"));
+    updatePlayground();
     $("spaces-account").replaceChildren();
     $("spaces-slug").value = "";
     $("spaces-action").value = "";

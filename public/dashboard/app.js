@@ -29,6 +29,7 @@ import { renderOverview } from "./overview-view.js";
 import { overviewFromLogs } from "./overview-usage.js";
 import { initSandbox, renderSandbox, resetSandbox } from "./sandbox-view.js";
 import { initSpaces, renderSpaces, resetSpaces } from "./spaces-view.js";
+import { initProxyView, refreshProxyView, resetProxyView } from "./proxy-view.js";
 
 let otpFlowId = null;
 let otpRevision = 0;
@@ -46,13 +47,15 @@ for (let i = 0; i <= 44; i++) {
 const TAB_COPY = {
     overview: ["Gateway overview", "Monitor account connections and gateway usage."],
     accounts: ["Muse accounts", "Manage each account's connection, cookies, and quota."],
+    proxies: ["Proxies", "Choose the outbound connection for all Muse accounts."],
     logs: ["Request logs", "Inspect request status, latency, and errors."],
     sandbox: ["Sandbox Explorer", "Browse workspace files by Muse account."],
-    spaces: ["Spaces", "Invoke Space actions and inspect the invocation ledger."],
+    spaces: ["Spaces", "Generate images, video, and speech, or run a Space action."],
 };
 const VALID_TABS = Object.keys(TAB_COPY);
 
 function showLogin(message = "") {
+    resetProxyView();
     stopAutoRefresh();
     resetSandbox();
     resetSpaces();
@@ -131,6 +134,8 @@ function setTab(tab, { updateHash = true, skipRender = false } = {}) {
     }
     if (skipRender) return;
     if (next === "accounts") onAccountsShown();
+
+    else if (next === "proxies") refreshProxyView();
     else if (next === "overview") renderOverview();
     else if (next === "sandbox") renderSandbox();
     else if (next === "spaces") renderSpaces();
@@ -142,6 +147,7 @@ function renderAll(forceQuota = false) {
     renderLogs();
     if (state.activeTab === "sandbox") renderSandbox();
     if (state.activeTab === "spaces") renderSpaces();
+    if (state.activeTab === "proxies") refreshProxyView();
     renderAccounts({
         ensure: state.activeTab === "accounts",
         forceQuota: state.activeTab === "accounts" && forceQuota,
@@ -557,8 +563,8 @@ function bindEvents() {
     $("add-dialog").addEventListener("close", () => {
         if (!$("add-dialog").open) resetAddDialog();
     });
-    $("otp-email").addEventListener("input", resetOtpCode);
     $("add-form").addEventListener("submit", submitAdd);
+    $("otp-email").addEventListener("input", resetOtpCode);
     $("otp-form").addEventListener("submit", submitOtpVerify);
     $("otp-send").addEventListener("click", submitOtpSend);
     $("bulk-form").addEventListener("submit", submitBulk);
@@ -611,6 +617,7 @@ async function boot() {
         refreshData: loadData,
         openEdit,
     });
+    initProxyView();
     initLogsView();
     initSandbox();
     initSpaces();

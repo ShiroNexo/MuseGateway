@@ -8,6 +8,7 @@ import { cancelChatTasks } from "./api/chat-tasks.mjs";
 import { handleRequest } from "./api/router.mjs";
 import { COOKIE_TXT, HOST, PORT, WARM_POOL } from "./config/settings.mjs";
 import { flushThreadCache, flushSessionUsage } from "./sessions/state.mjs";
+import { shutdownProxy } from "./net/proxy.mjs";
 
 const localHost = HOST === "localhost" ? "127.0.0.1" : HOST;
 if (localHost !== "::1" && !(isIPv4(localHost) && localHost.startsWith("127.")))
@@ -64,6 +65,7 @@ async function shutdown() {
         flushRequestLogs(),
         flushThreadCache(),
         flushSessionUsage(),
+        shutdownProxy(),
     ]);
     process.exit(0);
 }

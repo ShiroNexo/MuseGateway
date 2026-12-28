@@ -15,6 +15,26 @@ const MAX_COOKIE_LENGTH = 32768;
 const MAX_LABEL_LENGTH = 80;
 const STORE_VERSION = 2;
 const STORE_ENCRYPTION = "aes-256-gcm";
+const PROFILE_FIELDS = [
+    "email",
+    "first_name",
+    "last_name",
+    "date_of_birth",
+    "source",
+    "label",
+];
+
+function normalizeProfile(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const profile = {};
+    for (const key of PROFILE_FIELDS) {
+        const value = raw[key];
+        if (typeof value !== "string") continue;
+        const cleaned = value.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
+        if (cleaned) profile[key] = cleaned.slice(0, 200);
+    }
+    return Object.keys(profile).length ? profile : null;
+}
 
 const fail = (status, message, code = null) =>
     Object.assign(Error(message), { status, code });
@@ -179,6 +199,7 @@ export class AccountStore {
             if (ids.has(id)) id = this.newId(ids);
             ids.add(id);
             const ts = new Date(this.now()).toISOString();
+            const profile = normalizeProfile(item.profile);
             out.push({
                 id,
                 label,
@@ -188,6 +209,7 @@ export class AccountStore {
                     typeof item.created_at === "string" ? item.created_at : ts,
                 updated_at:
                     typeof item.updated_at === "string" ? item.updated_at : ts,
+                ...(profile ? { profile } : {}),
             });
         }
         this.accounts = out;
@@ -347,6 +369,7 @@ export class AccountStore {
                 has_vml: info.has_vml,
                 has_gw: info.has_gw,
             },
+            profile: account.profile ?? null,
         };
     }
 
@@ -362,10 +385,11 @@ export class AccountStore {
         return this.#serialize(() => this.#add(input));
     }
 
-    async #add({ label, cookie, enabled = true } = {}) {
+    async #add({ label, cookie, enabled = true, profile } = {}) {
         const normalizedCookie = normalizeCookie(cookie, {
             requireAuth: true,
         });
+        const normalizedProfile = normalizeProfile(profile);
         const normalizedLabel =
             label == null || String(label).trim() === ""
                 ? this.autoLabel()
@@ -390,6 +414,7 @@ export class AccountStore {
             enabled: enabled !== false,
             created_at: ts,
             updated_at: ts,
+            ...(normalizedProfile ? { profile: normalizedProfile } : {}),
         };
         await this.#commit([...this.accounts, account]);
         return { ...account };

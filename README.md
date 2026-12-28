@@ -44,17 +44,27 @@ Open the local `.env` file to find your two keys. Setup generates them once and 
 
 Send a message in your app or try the [Bash or PowerShell example](docs/guide.md#first-request). In **Request logs**, look for your request, its HTTP status, and the account that handled it.
 
+## Dashboard
+
+Screenshots use demo accounts, requests, and proxy addresses.
+
 | Accounts | Request logs |
 | --- | --- |
 | [![Three demo accounts with connection checks and quota bars](docs/accounts.png)](docs/accounts.png) | [![Sample requests with status, latency, and token counts](docs/logs.png)](docs/logs.png) |
 | Check Muse quota or diagnose a connection. | Compare time to first text and total duration. |
+
+| Spaces | Proxies |
+| --- | --- |
+| [![Spaces playground with a voice selector, text input, and MP3 player](docs/spaces.png)](docs/spaces.png) | [![Proxies tab with the active route and saved IP test results](docs/proxies.png)](docs/proxies.png) |
+| Generate or edit images, create video or speech, and run Space actions. | Switch outbound routes and see when each IP was last tested. |
 
 ## Features
 
 - **[Chat Completions and Responses](docs/guide.md#api-reference)** support streaming, [tool calls](docs/guide.md#tool-calls), and [JSON Schema validation](docs/guide.md#structured-output-and-tool-batches).
 - **[Account routing](docs/guide.md#configuration)** selects the least recently used account by default. Switch to round-robin or adjust the failover limit.
 - **[Named conversations](docs/guide.md#background-chat-and-named-threads)** let you resume a thread, read recent messages, and run background jobs through the API or [MCP](docs/guide.md#mcp-stdio-server).
-- **[Image generation](docs/guide.md#api-reference)** returns URLs or Base64. **[Web search](docs/guide.md#spaces-and-web-search)** uses a Muse Space action.
+- **[Outbound proxy](docs/guide.md#outbound-proxy-region-locked-features)** routes Muse HTTP and Noise WebSocket traffic through HTTP, SOCKS5, VLESS, or VMess from the dashboard, with optional automatic Xray core download and an IP/country test.
+- **[Image generation](docs/guide.md#api-reference)** returns URLs or Base64, and **video generation** exposes Muse's built-in video model through `/v1/videos` (sync or async task). **[Web search](docs/guide.md#spaces-and-web-search)** uses a Muse Space action. **[Text to speech](docs/guide.md#api-reference)** exposes Muse voices through `/v1/audio/speech` (MP3/PCM/WAV).
 - **[Sandbox](docs/guide.md#sandbox-mode)** lets you browse remote files, sync a project folder, and check for conflicts before applying edits locally.
 
 ## Connect from another device (LAN)

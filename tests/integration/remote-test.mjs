@@ -79,6 +79,14 @@ try {
     assert.equal((await request("/v1/models", 429)).get("retry-after"), "60");
 
     listenerPolicy = createRemotePolicy(defaults);
+    await request("/v1/audio/voices", 401, { token: "" });
+    await request("/v1/audio/speech", 401, { token: "", method: "POST", body: {} });
+    await request("/v1/audio/voices?account=missing", 404, { token: localKey });
+    await request("/v1/audio/speech", 400, {
+        token: localKey, method: "POST", body: "invalid JSON body shape",
+        headers: { "Content-Type": "application/json" },
+    });
+    await request("/v1/audio/transcriptions", 404, { token: localKey, method: "POST", body: {} });
     const headers = await request("/v1/models", 200, {
         token: localKey, headers: { Origin: base, "X-Forwarded-Host": "ignored.example" },
     });

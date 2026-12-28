@@ -51,9 +51,14 @@ Send `Authorization: Bearer <API_KEY>` with these requests. Use `Content-Type: a
 | POST | `/v1/responses` | `{"model":"muse-chat","input":"Explain DNS."}` |
 | POST | `/v1/images/generations` | `{"model":"muse-image","prompt":"A paper lighthouse","response_format":"b64_json"}` |
 | GET | `/v1/images/generations/{id}` | Poll a task created with `"async": true` |
+| POST | `/v1/videos` | `{"model":"muse-video","prompt":"A paper lighthouse","seconds":3,"size":"16:9"}` |
+| GET | `/v1/videos/{id}` | Poll a video task created with `"async": true` |
+| GET | `/v1/videos/{id}/content` | Download the MP4 for a completed async video task |
 | POST | `/v1/tools/web-search` | `{"query":"lunar phases","limit":5}` with a [configured Space](#spaces-and-web-search) |
+| GET | `/v1/audio/voices` | List Muse voices, the active voice and OpenAI-style aliases |
+| POST | `/v1/audio/speech` | `{"model":"muse-tts","input":"Hello","voice":"alloy","response_format":"mp3"}` |
 
-Image edits, audio and video are unsupported. Continuation via `previous_response_id` uses an in-memory cache. Use a named thread if you want an alias saved in the local thread cache. See the [integration guide](#tool-calls) for tool calls, validation and streaming behavior.
+For prompt-based image edits, use the dashboard's [Media playground](#spaces-and-web-search). Video generation sends a chat prompt to Muse, waits for the `delta.presentation` video artifact (including its built-in video generation model), downloads the MP4 from the account workspace, and returns a media URL (or `b64_json`); the normal synchronous response has `{created, data}` like image generation, while `"async": true` returns a `video.task` with `GET /v1/videos/{id}` and `/content` polling/download routes. TTS supports `response_format` `mp3`, `pcm` or `wav` (Muse returns `mp3` or 24 kHz mono PCM16 natively; `wav` is wrapped locally). `voice` accepts a Muse voice ID/name, an OpenAI-style alias such as `alloy`/`echo`/`nova`, or is omitted to use the account's active voice. Continuation via `previous_response_id` uses an in-memory cache. Named threads let you save an alias in the local thread cache. See the [integration guide](#tool-calls) for tool calls, validation and streaming behavior.
 
 ## Tool calls
 
@@ -176,6 +181,8 @@ For Windows, use a path such as `C:/Projects/demo` for both settings. After rest
 
 ## Spaces and web search
 
+In the dashboard, open **Spaces → Media playground** to generate and preview images, videos, or speech with the configured Muse accounts. Text to speech accepts a voice alias or Muse voice name and generates an MP3. Use **Space actions** below to invoke a Space and inspect its ledger. [See the Spaces screenshot](spaces.png). Select **Edit image** to upload a still PNG, JPEG, or WebP up to 5 MiB and enter the changes you want Muse to make.
+
 The **Spaces** dashboard tab and the `/admin/spaces/actions` routes invoke local Space server actions through the connected account's Noise session. They do not expose raw cookies, and the gateway still requires its admin key.
 
 Web search is backed by a Space action that calls `ctx.tool.web_search` and returns the raw result as JSON, for example `{ "ok": true, "rawJson": "..." }`. Configure the Space once, then call the gateway endpoint with `MUSE_API_KEY` set in your shell.
@@ -296,6 +303,16 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 | `MUSE_REQUESTS_LOG_FILE` | `data/requests.jsonl` | Persisted request log. `key` is a 12-character SHA-256 fingerprint for authenticated requests. Invalid keys and legacy prefixes are recorded as `null`. |
 
 Changing `MUSE_DATA_DIR` alone leaves the account and request log paths unchanged. Configure those separately if moving runtime data.
+
+### Outbound proxy (region-locked features)
+
+Open **Proxies** to add proxy URIs. Select **Use** on a saved proxy or **Direct connection** to set the outbound route for all Muse accounts. Changing the route reconnects existing Muse connections as they are needed. Use **Test IP / country** to check the active route. To delete the active proxy, choose a different route first.
+
+The list and active choice are stored in `data/proxy.json`. Any previously saved single proxy appears in the list automatically. Keep this file private because it contains proxy credentials. Dashboard responses show masked addresses.
+
+Each route shows the IP, location, and timestamp from its last successful test. The result is saved across restarts and represents what the route returned at that time. [See the Proxies screenshot](proxies.png).
+
+Set `MUSE_PROXY_URI` in `.env` to add an environment-managed route. It is the default until you select a route in the dashboard. Edit `.env` and restart to remove it. For VLESS and VMess, set `MUSE_XRAY_PATH` to an existing Xray binary or enable `MUSE_XRAY_AUTO_DOWNLOAD=true`. The gateway verifies the SHA-256 digest when the release supplies one.
 
 ### Private data
 
